@@ -125,8 +125,9 @@
       );
       const envData = JSON.parse(new TextDecoder().decode(envPlainBuf));
 
-      // 客户端有效期校验
-      const today = new Date().toISOString().slice(0, 10);
+      // 客户端本地日期校验（按设备本地日历 YYYY-MM-DD，截止日当天全天有效，次日 00:00 起失效）
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
       if (envData.exp && envData.exp < today) {
         return { ok: false, reason: "EXPIRED", exp: envData.exp };
       }
