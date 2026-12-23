@@ -11,8 +11,8 @@
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="assets/styles.css?v=mxzrmheg" />
-  <link rel="stylesheet" href="assets/gate.css?v=mxzrmheg" />
+  <link rel="stylesheet" href="assets/styles.css?v=mxzszy5a" />
+  <link rel="stylesheet" href="assets/gate.css?v=mxzszy5a" />
 </head>
 <body>
   <header class="topbar">
@@ -54,6 +54,7 @@
   <main class="container">
     <!-- ==================== 视图 1：总览 ==================== -->
     <section id="view-dashboard" class="view active">
+      <div id="dashboardResumeWrap" class="hidden"></div>
       <div class="hero-strip">
         <div>
           <p class="eyebrow">PHARMACOLOGY MASTERY DESK</p>
@@ -122,6 +123,7 @@
 
     <!-- ==================== 视图 2：选择题自测 ==================== -->
     <section id="view-quiz" class="view">
+      <div id="quizResumeWrap" class="hidden"></div>
       <!-- 配置栏 -->
       <div class="panel quiz-setup" id="quizSetupPanel">
         <div class="section-head compact">
@@ -167,6 +169,25 @@
           </label>
         </div>
 
+        <div class="exam-mode-row">
+          <div class="exam-mode-left">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="quizExamMode" />
+              <span><strong>开启限时模拟考模式</strong>（交卷统一判分 · 含答题卡与存疑标记）</span>
+            </label>
+            <label class="exam-duration-wrap hidden" id="examDurationWrap">
+              <span>考试时长</span>
+              <select id="quizExamMinutes">
+                <option value="20">20 分钟</option>
+                <option value="30">30 分钟</option>
+                <option value="45" selected>45 分钟</option>
+                <option value="60">60 分钟</option>
+              </select>
+            </label>
+          </div>
+          <span class="muted small">手机端切后台自动断点保存，不怕刷新丢进度</span>
+        </div>
+
         <div class="setup-footer">
           <label class="checkbox-inline">
             <input type="checkbox" id="quizShuffleOptions" checked />
@@ -189,10 +210,13 @@
             <span class="status-dot-label" id="quizMasteryBadge">未测</span>
           </div>
           <div class="arena-actions">
+            <span class="exam-timer-pill hidden" id="examTimerPill" title="模拟考剩余时间">⏱ 45:00</span>
+            <button type="button" class="btn btn-outline btn-sm btn-flag hidden" id="btnFlagQuestion" title="标记存疑，交卷前重点复查">🚩 存疑</button>
             <button type="button" class="btn btn-outline btn-sm btn-star" id="btnToggleStar" title="收藏本题以便重点复习（快捷键 S）">
               <span class="star-icon" aria-hidden="true">☆</span>
               <span class="star-text">收藏</span>
             </button>
+            <button type="button" class="btn btn-primary btn-sm hidden" id="btnSubmitExamNow">交卷判分</button>
             <button class="btn btn-ghost btn-sm" id="btnQuitQuiz">结束本次自测</button>
           </div>
         </div>
@@ -242,6 +266,17 @@
             </div>
           </div>
         </article>
+
+        <div class="exam-sheet-panel hidden" id="examSheetPanel">
+          <div class="exam-sheet-head">
+            <strong style="font-size:0.88rem">模拟考答题卡（点击题号自由跳转）</strong>
+            <div class="exam-sheet-legend">
+              <span id="examAnsweredStat">已答 0 / 0</span>
+              <span>· 橙点=存疑</span>
+            </div>
+          </div>
+          <div class="exam-sheet-grid" id="examSheetGrid"></div>
+        </div>
       </div>
 
       <!-- 交卷报告 -->
@@ -255,6 +290,7 @@
           <div class="score-ring" id="summaryScoreRing">0%</div>
         </div>
         <div class="summary-stats" id="summaryStats"></div>
+        <div class="summary-chapter-diag hidden" id="summaryChapterDiag"></div>
         <div class="summary-actions">
           <button class="btn btn-primary hidden" id="btnRetryWrong">只重做本次错题</button>
           <button class="btn btn-outline" id="btnBackToQuizSetup">重新配置抽题</button>
@@ -578,8 +614,8 @@
   <!-- 轻提示 Toast -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data/bank.demo.js?v=mxzrmheg"></script>
-  <script>window.__KAING_GATE_CONFIG = {"subjectId":"pharma","subjectName":"药理学错题集","repoSlug":"pharma-quiz","bankVar":"PHARMA_BANK","vaultUrl":"data/vault.json","vaultGzUrl":"data/vault.gz.mxzrmheg.json","vaultPlainKb":2584.1,"vaultGzKb":728.6,"appUrl":"assets/app.js","vaultRev":"mxzrmheg","demoStats":{"items":20,"choice":15,"flashcard":5,"contrastCards":0},"fullStats":{"items":1248,"choice":1080,"flashcard":168,"contrastCards":0},"contactTip":"如需获取「六科打包通票」或单科激活码，请联系 VX:k15779829635——Kaing-STUDIO（六科同站输入一次即可全科自动解锁）。"};</script>
-  <script src="assets/gate.js?v=mxzrmheg"></script>
+  <script src="data/bank.demo.js?v=mxzszy5a"></script>
+  <script>window.__KAING_GATE_CONFIG = {"subjectId":"pharma","subjectName":"药理学错题集","repoSlug":"pharma-quiz","bankVar":"PHARMA_BANK","vaultUrl":"data/vault.json","vaultGzUrl":"data/vault.gz.mxzszy5a.json","vaultGzLatestUrl":"data/vault.gz.json","vaultPlainKb":2584.1,"vaultGzKb":728.6,"appUrl":"assets/app.js","vaultRev":"mxzszy5a","demoStats":{"items":20,"choice":15,"flashcard":5,"contrastCards":0},"fullStats":{"items":1248,"choice":1080,"flashcard":168,"contrastCards":0},"contactTip":"如需获取「六科打包通票」或单科激活码，请联系 VX:k15779829635——Kaing-STUDIO（六科同站输入一次即可全科自动解锁）。"};</script>
+  <script src="assets/gate.js?v=mxzszy5a"></script>
 </body>
 </html>

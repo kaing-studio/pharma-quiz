@@ -1,4 +1,4 @@
-/* ==================== 加密授权网关与试刷引导（自适应五科主题与明暗模式） ==================== */
+/* ==================== 加密授权网关与试刷引导（自适应六科主题与明暗模式） ==================== */
 
 .gate-loading-overlay {
   position: fixed;
@@ -307,6 +307,30 @@
   letter-spacing: 0.05em;
   color: var(--text-muted);
   opacity: 0.34;
+}
+
+/* 全屏极淡斜向防长截图尾号水印（仅普通买家显示，VIP 站长免水印） */
+.gate-tiled-watermark {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  pointer-events: none;
+  user-select: none;
+  background-repeat: repeat;
+}
+
+@media print {
+  .gate-demo-banner,
+  .gate-top-btn,
+  .gate-footer-mark,
+  .gate-modal-card {
+    display: none !important;
+  }
+  .gate-tiled-watermark {
+    display: block !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
 }
 
 @media (max-width: 640px) {

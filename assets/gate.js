@@ -179,13 +179,26 @@
       );
     }
 
-    // 最终兜底：强制绕过浏览器异常缓存再试一次主站
+    // 最终兜底 1：不带旧版本号的稳定最新密文入口（彻底防止微信强缓存旧 index.html 遇新版发版触发 404 锁死）
+    const latestRel = useGz ? (CFG.vaultGzLatestUrl || "data/vault.gz.json") : (CFG.vaultUrl || "data/vault.json");
     sources.push({
-      name: "主站重试",
-      url: `${relPath}?v=${encodeURIComponent(CFG.vaultRev || "1")}&r=${Date.now().toString(36)}`,
+      name: "最新密文兜底",
+      url: `${latestRel}?r=${Date.now().toString(36)}`,
       cache: "no-store",
-      expectedBytes
+      expectedBytes,
+      allowNewerRev: true
     });
+
+    // 最终兜底 2：非压缩兼容通道（防极老设备解压失败）
+    if (useGz && CFG.vaultUrl) {
+      sources.push({
+        name: "兼容兜底线路",
+        url: `${CFG.vaultUrl}?r=${Date.now().toString(36)}`,
+        cache: "no-store",
+        expectedBytes: (CFG.vaultPlainKb || 0) * 1024,
+        allowNewerRev: true
+      });
+    }
 
     return sources;
   }
@@ -257,7 +270,7 @@
       if (!parsed || !parsed.bank || !parsed.envelopes) {
         throw new Error("INVALID_VAULT_FORMAT");
       }
-      if (CFG.vaultRev && parsed.rev && parsed.rev !== CFG.vaultRev) {
+      if (!src.allowNewerRev && CFG.vaultRev && parsed.rev && parsed.rev !== CFG.vaultRev) {
         throw new Error("STALE_VAULT_REV");
       }
       return parsed;
@@ -321,12 +334,27 @@
         });
 
         cachedVault = vault;
-        await idbPutVault(CFG.subjectId, CFG.vaultRev, vault);
+        const effectiveRev = (vault && vault.rev) || CFG.vaultRev;
+        await idbPutVault(CFG.subjectId, effectiveRev, vault);
         return vault;
       } catch (err) {
         lastErr = err;
         if (cancelSignal && cancelSignal.aborted) {
           throw new Error("CANCELLED_BY_USER");
+        }
+        // 主站带版本号密文返回 404 时，说明微信/浏览器缓存了旧版 index.html：做一次带 15 秒防循环锁的自动刷新直达最新版
+        if (i === 0 && err && err.message === "HTTP_404") {
+          try {
+            const reloadKey = `kaing_stale_reload_${CFG.subjectId || "sub"}`;
+            const lastReload = Number(sessionStorage.getItem(reloadKey) || "0");
+            if (Date.now() - lastReload > 15000) {
+              sessionStorage.setItem(reloadKey, String(Date.now()));
+              const u = new URL(window.location.href);
+              u.searchParams.set("_v", Date.now().toString(36));
+              window.location.replace(u.toString());
+              return new Promise(() => {});
+            }
+          } catch (_) {}
         }
         console.warn(`[gate] ${src.name} 失败，尝试下一线路:`, err && err.message);
       } finally {
@@ -831,6 +859,78 @@
       wm.textContent = `授权 #${st.tail}`;
       document.body.appendChild(wm);
     }
+
+    if (st.unlocked && !st.owner && st.tail) {
+      mountTiledWatermark(st.tail);
+    }
+  }
+
+  function buildWatermarkBgUrl(tail, isDark) {
+    const label = `Kaing · #${String(tail || "").replace(/[^A-Za-z0-9]/g, "")}`;
+    const color = isDark ? "%23f0eeea" : "%231f2220";
+    const opacity = isDark ? "0.055" : "0.044";
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='260' height='180' viewBox='0 0 260 180'><g transform='rotate(-26 130 90)' fill='${color}' fill-opacity='${opacity}' font-family='ui-monospace,Consolas,sans-serif' font-size='13' font-weight='600' letter-spacing='1.2'><text x='18' y='52'>${label}</text><text x='132' y='138'>${label}</text></g></svg>`;
+    return `url("data:image/svg+xml,${svg}")`;
+  }
+
+  let wmGuardInstalled = false;
+  let wmAttrObs = null;
+  function mountTiledWatermark(tail) {
+    const applyLayer = () => {
+      let el = document.getElementById("gateTiledWatermark");
+      const created = !el;
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "gateTiledWatermark";
+        el.className = "gate-tiled-watermark";
+        el.setAttribute("aria-hidden", "true");
+        document.body.appendChild(el);
+      }
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      el.style.cssText = [
+        "position:fixed",
+        "inset:0",
+        "z-index:34",
+        "pointer-events:none",
+        "user-select:none",
+        "background-repeat:repeat",
+        "background-size:260px 180px",
+        `background-image:${buildWatermarkBgUrl(tail, isDark)}`,
+        "display:block",
+        "visibility:visible",
+        "opacity:1"
+      ].join(" !important;") + " !important;";
+      if (created && wmAttrObs) {
+        wmAttrObs.disconnect();
+        wmAttrObs.observe(el, { attributes: true, attributeFilter: ["style", "class", "hidden"] });
+      }
+      return el;
+    };
+
+    const el = applyLayer();
+    if (wmGuardInstalled) return;
+    wmGuardInstalled = true;
+
+    let rafId = 0;
+    const scheduleRepair = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const cur = document.getElementById("gateTiledWatermark");
+        if (!cur || !document.body.contains(cur) || cur.style.display === "none" || cur.style.opacity === "0") {
+          applyLayer();
+        }
+      });
+    };
+
+    const themeObs = new MutationObserver(() => applyLayer());
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+    wmAttrObs = new MutationObserver(() => scheduleRepair());
+    wmAttrObs.observe(el, { attributes: true, attributeFilter: ["style", "class", "hidden"] });
+
+    const bodyObs = new MutationObserver(() => scheduleRepair());
+    bodyObs.observe(document.body, { childList: true });
   }
 
   function loadAppScript() {
