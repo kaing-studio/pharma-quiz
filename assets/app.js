@@ -2721,7 +2721,8 @@
     { id: "genetics", name: "医学遗传学错题集", color: "#4c4694", online: "/genetics-quiz/", local: "../医学遗传学错题集/index.html" },
     { id: "anatomy", name: "断层解剖学错题集", color: "#9b4a2c", online: "/anatomy-quiz/", local: "../断层解剖学错题集/index.html" },
     { id: "xigai", name: "习概错题集", color: "#a8322d", online: "/xigai-quiz/", local: "../习概错题集/index.html" },
-    { id: "preventive", name: "预防医学错题集", color: "#2f6b3c", online: "/preventive-quiz/", local: "../预防医学错题集/index.html" }
+    { id: "preventive", name: "预防医学错题集", color: "#2f6b3c", online: "/preventive-quiz/", local: "../预防医学错题集/index.html" },
+    { id: "healthlaw", name: "卫生法规错题集", color: "#2c5f63", online: "/healthlaw-quiz/", local: "../卫生法规错题集/index.html" }
   ];
 
   function initSubjectSwitcher(currentId) {
@@ -2729,7 +2730,7 @@
     const menu = document.getElementById("subjectMenu");
     if (!btn || !menu) return;
     const isLocalFile = location.protocol === "file:";
-    menu.innerHTML = `<div class="subject-menu-head">六科自测台一键直达</div>` + SUBJECT_HUB.map((s) => {
+    menu.innerHTML = `<div class="subject-menu-head">七科自测台一键直达</div>` + SUBJECT_HUB.map((s) => {
       const isCur = s.id === currentId;
       const href = isCur ? "#" : (isLocalFile ? s.local : s.online);
       return `<a class="subject-link${isCur ? " is-current" : ""}" href="${href}" role="menuitem"${isCur ? ' aria-current="page"' : ""}>
