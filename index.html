@@ -11,8 +11,8 @@
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="assets/styles.css?v=my2obhet" />
-  <link rel="stylesheet" href="assets/gate.css?v=my2obhet" />
+  <link rel="stylesheet" href="assets/styles.css?v=my2q8ji1" />
+  <link rel="stylesheet" href="assets/gate.css?v=my2q8ji1" />
 </head>
 <body>
   <header class="topbar">
@@ -189,10 +189,16 @@
         </div>
 
         <div class="setup-footer">
-          <label class="checkbox-inline">
+          <div class="setup-toggles">
+            <label class="checkbox-inline">
             <input type="checkbox" id="quizShuffleOptions" checked />
             <span>打乱选项顺序（防背 A/B/C/D 位置）</span>
           </label>
+            <label class="checkbox-inline" title="仅对练习模式单选题生效，多选题与限时模拟考仍需手动确认防误触">
+              <input type="checkbox" id="quizInstantJudge" />
+              <span>单选即点即判（极速刷题）</span>
+            </label>
+          </div>
           <div class="setup-actions">
             <span class="muted small" id="quizMatchPreview">匹配 -- 题</span>
             <button class="btn btn-primary" id="btnStartQuiz">开始自测</button>
@@ -208,6 +214,7 @@
             <span class="pill pill-muted" id="quizChapterBadge">传出神经系统药</span>
             <span class="pill pill-outline" id="quizTypeBadge">单选题</span>
             <span class="status-dot-label" id="quizMasteryBadge">未测</span>
+            <span class="pill pill-combo hidden" id="quizComboBadge"></span>
           </div>
           <div class="arena-actions">
             <span class="exam-timer-pill hidden" id="examTimerPill" title="模拟考剩余时间">⏱ 45:00</span>
@@ -263,6 +270,11 @@
               <div class="exp-label">个人错因标记与复盘笔记（自动保存）</div>
               <div class="tag-selector" id="quizMistakeTags"></div>
               <textarea id="quizUserNote" rows="2" placeholder="写下你为什么记错或容易和哪个药搞混，下次复测会提醒你..."></textarea>
+            </div>
+
+            <div class="exp-next-bar" id="expNextBar">
+              <button type="button" class="btn btn-outline btn-sm" id="btnExpPrevQuestion">← 上一题</button>
+              <button type="button" class="btn btn-primary" id="btnExpNextQuestion">下一题 →</button>
             </div>
           </div>
         </article>
@@ -614,8 +626,8 @@
   <!-- 轻提示 Toast -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data/bank.demo.js?v=my2obhet"></script>
-  <script>window.__KAING_GATE_CONFIG = {"subjectId":"pharma","subjectName":"药理学错题集","repoSlug":"pharma-quiz","bankVar":"PHARMA_BANK","totalSubjects":7,"vaultUrl":"data/vault.json","vaultGzUrl":"data/vault.gz.my2obhet.json","vaultGzLatestUrl":"data/vault.gz.json","vaultPlainKb":2584.1,"vaultGzKb":728.6,"appUrl":"assets/app.js","vaultRev":"my2obhet","demoStats":{"items":20,"choice":15,"flashcard":5,"contrastCards":0},"fullStats":{"items":1248,"choice":1080,"flashcard":168,"contrastCards":0},"contactTip":"如需获取「七科打包通票」或单科激活码，请联系 VX:k15779829635——Kaing-STUDIO（七科同站输入一次即可全科自动解锁）。"};</script>
-  <script src="assets/gate.js?v=my2obhet"></script>
+  <script src="data/bank.demo.js?v=my2q8ji1"></script>
+  <script>window.__KAING_GATE_CONFIG = {"subjectId":"pharma","subjectName":"药理学错题集","repoSlug":"pharma-quiz","bankVar":"PHARMA_BANK","totalSubjects":7,"vaultUrl":"data/vault.json","vaultGzUrl":"data/vault.gz.my2q8ji1.json","vaultGzLatestUrl":"data/vault.gz.json","vaultPlainKb":2584.1,"vaultGzKb":728.6,"appUrl":"assets/app.js","vaultRev":"my2q8ji1","demoStats":{"items":20,"choice":15,"flashcard":5,"contrastCards":0},"fullStats":{"items":1248,"choice":1080,"flashcard":168,"contrastCards":0},"contactTip":"如需获取「七科打包通票」或单科激活码，请联系 VX:k15779829635——Kaing-STUDIO（七科同站输入一次即可全科自动解锁）。"};</script>
+  <script src="assets/gate.js?v=my2q8ji1"></script>
 </body>
 </html>

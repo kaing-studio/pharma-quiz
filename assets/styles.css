@@ -1884,11 +1884,78 @@ textarea {
 }
 
 /* === KAING_UI_V2_START === */
-/* 全科 v2.0 质感微升级：首屏饰线、否定词防呆高亮、答题微动效、移动端顶栏去截断与首屏紧凑化 */
+/* 全科 v2.1 质感与刷题体验升级：顶栏防截断、否定词防呆、防误闪动效、解析底直达下一题、即点即判、折叠笔记、连对徽章、排除法划线、SVG 环形进度仪表 */
 
 .hero-strip {
   position: relative;
   box-shadow: inset 0 3px 0 var(--accent), var(--shadow-sm);
+}
+
+.hero-strip-main {
+  flex: 1;
+  min-width: 240px;
+}
+
+.hero-ring-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.hero-ring-svg {
+  width: 64px;
+  height: 64px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.hero-ring-track {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 6;
+}
+
+.hero-ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hero-ring-pct {
+  fill: var(--text);
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.hero-ring-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hero-ring-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.hero-ring-num {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
 .subject-portal-link {
@@ -1896,6 +1963,17 @@ textarea {
   margin-bottom: 4px;
   padding-bottom: 9px;
   font-weight: 600;
+}
+
+.quiz-arena {
+  scroll-margin-top: 66px;
+}
+
+.setup-toggles {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
 .neg-cue {
@@ -1915,13 +1993,67 @@ textarea {
 }
 
 .option-item {
-  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
 }
 
-.option-item:active:not(.is-locked) {
+.option-item:active:not(.locked) {
   transform: scale(0.994);
 }
 
+/* 考场排除法划线 */
+.option-item.is-eliminated {
+  opacity: 0.54;
+  background: var(--surface-soft);
+  border-style: dashed;
+}
+
+.option-item.is-eliminated .opt-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  color: var(--text-muted);
+}
+
+.option-item.is-eliminated .opt-letter {
+  color: var(--text-muted);
+  border-style: dashed;
+}
+
+.opt-elim-btn {
+  flex-shrink: 0;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  opacity: 0.45;
+  transition: opacity 0.14s, background 0.14s, color 0.14s;
+  user-select: none;
+}
+
+.option-item:hover .opt-elim-btn,
+.option-item.is-eliminated .opt-elim-btn {
+  opacity: 0.92;
+}
+
+.opt-elim-btn:hover {
+  background: var(--surface-hover);
+  color: var(--red);
+  opacity: 1 !important;
+}
+
+/* 连对节奏徽章 */
+.pill-combo {
+  background: linear-gradient(135deg, var(--amber-soft), color-mix(in srgb, var(--accent-soft) 65%, var(--amber-soft)));
+  color: var(--amber);
+  border: 1px solid color-mix(in srgb, var(--amber) 42%, transparent);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 解析区速记口诀金句条提纯 */
 .exp-mnemonic {
   position: relative;
   border-left: 3.5px solid var(--accent) !important;
@@ -1940,8 +2072,61 @@ textarea {
   letter-spacing: 0.01em;
 }
 
+/* 笔记框按需折叠 */
+.note-collapse-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.note-collapse-btn:hover {
+  color: var(--accent);
+}
+
+.mistake-note-box.is-collapsed {
+  padding: 10px 14px;
+}
+
+.mistake-note-box .note-body-wrap {
+  margin-top: 10px;
+}
+
+.mistake-note-box.is-collapsed .note-body-wrap {
+  display: none;
+}
+
+/* 解析底部直达下一题条 */
+.exp-next-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.exp-next-bar #btnExpNextQuestion {
+  flex: 1;
+  min-height: 44px;
+  font-size: 0.95rem;
+}
+
+.exp-next-bar #btnExpPrevQuestion {
+  min-height: 44px;
+  flex-shrink: 0;
+}
+
 @keyframes kaingCardIn {
-  from { opacity: 0.35; transform: translateY(5px); }
+  from { opacity: 0.38; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -1952,12 +2137,21 @@ textarea {
   80% { transform: translateX(-1.5px); }
 }
 
+@keyframes kaingComboPop {
+  0% { transform: scale(0.86); opacity: 0.5; }
+  65% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .question-card.v2-card-enter {
     animation: kaingCardIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .option-item.is-wrong {
     animation: kaingWrongNudge 0.26s ease;
+  }
+  .pill-combo.is-pop {
+    animation: kaingComboPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
@@ -1978,6 +2172,15 @@ textarea {
   .hero-strip .muted {
     font-size: 0.82rem;
     line-height: 1.48;
+  }
+  .hero-ring-box {
+    width: 100%;
+    padding: 8px 12px;
+    justify-content: flex-start;
+  }
+  .hero-ring-svg {
+    width: 52px;
+    height: 52px;
   }
   .hero-cta .btn {
     min-height: 40px;
@@ -2015,6 +2218,14 @@ textarea {
   .mode-card p {
     margin-bottom: 8px;
     font-size: 0.8rem;
+  }
+  .opt-elim-btn {
+    opacity: 0.62;
+    width: 30px;
+    height: 30px;
+  }
+  .setup-toggles {
+    gap: 10px;
   }
 }
 

@@ -254,11 +254,15 @@
       .replace(/'/g, "&#39;");
   }
 
-  // === KAING_UI_V2_NEG_HELPER ===
+  // === KAING_UI_V2_HELPER_START ===
   const NEG_CUE_RE = /(不包括|不属于|不正确|不恰当|不合适|不符合|不具有|不用于|不产生|不出现|不引起|不能|不可|不得|不会|错误的是|错误的说法|说法错误|叙述错误|描述错误|哪项错误|下列错误|除外|不是)/g;
+  const INSTANT_JUDGE_KEY = "kaing_instant_judge_v1";
+  let _v2LastRenderedKey = "";
+
   function highlightNegationText(text) {
     return escapeHtml(text).replace(NEG_CUE_RE, '<mark class="neg-cue">$1</mark>');
   }
+
   function highlightNegationInHtml(html) {
     if (!html) return "";
     let inMark = false;
@@ -273,6 +277,146 @@
       return part.replace(NEG_CUE_RE, '<mark class="neg-cue">$1</mark>');
     }).join("");
   }
+
+  function isInstantJudgeEnabled() {
+    try { return localStorage.getItem(INSTANT_JUDGE_KEY) === "1"; } catch (_) { return false; }
+  }
+
+  function setInstantJudgeEnabled(flag) {
+    try { localStorage.setItem(INSTANT_JUDGE_KEY, flag ? "1" : "0"); } catch (_) {}
+  }
+
+  function triggerV2CardEnterIfChanged(qId) {
+    const curKey = (quizSession ? quizSession.index : -1) + ":" + String(qId || "");
+    if (curKey === _v2LastRenderedKey) return;
+    _v2LastRenderedKey = curKey;
+    const qc = document.getElementById("questionCard");
+    if (qc) {
+      qc.classList.remove("v2-card-enter");
+      void qc.offsetWidth;
+      qc.classList.add("v2-card-enter");
+    }
+  }
+
+  function toggleEliminateOption(origKey) {
+    if (!quizSession) return;
+    const qState = quizSession.questions[quizSession.index];
+    if (!qState || qState.submitted) return;
+    if (!Array.isArray(qState.eliminatedOrigKeys)) qState.eliminatedOrigKeys = [];
+    const idx = qState.eliminatedOrigKeys.indexOf(origKey);
+    if (idx >= 0) {
+      qState.eliminatedOrigKeys.splice(idx, 1);
+    } else {
+      qState.eliminatedOrigKeys.push(origKey);
+      const selIdx = qState.selectedOrigKeys.indexOf(origKey);
+      if (selIdx >= 0) qState.selectedOrigKeys.splice(selIdx, 1);
+    }
+    persistQuizSession();
+    renderCurrentQuestion();
+  }
+
+  function syncV2QuizUi(qState, total, isExam) {
+    const expNextBtn = document.getElementById("btnExpNextQuestion");
+    const expPrevBtn = document.getElementById("btnExpPrevQuestion");
+    if (expNextBtn) {
+      expNextBtn.textContent = quizSession.index === total - 1 ? "查看自测报告 →" : "下一题 →";
+    }
+    if (expPrevBtn) {
+      expPrevBtn.disabled = quizSession.index <= 0;
+    }
+
+    const comboEl = document.getElementById("quizComboBadge");
+    if (comboEl) {
+      const c = Number(quizSession.combo || 0);
+      if (!isExam && c >= 3) {
+        const nextText = "🔥 " + c + " 连对";
+        const changed = comboEl.textContent !== nextText || comboEl.classList.contains("hidden");
+        comboEl.textContent = nextText;
+        comboEl.classList.remove("hidden");
+        if (changed) {
+          comboEl.classList.remove("is-pop");
+          void comboEl.offsetWidth;
+          comboEl.classList.add("is-pop");
+        }
+      } else {
+        comboEl.classList.add("hidden");
+      }
+    }
+  }
+
+  function syncV2NoteCollapse(qState, prog) {
+    const box = document.querySelector("#quizExplanation .mistake-note-box");
+    if (!box) return;
+    let bodyWrap = box.querySelector(".note-body-wrap");
+    let toggleBtn = box.querySelector(".note-collapse-btn");
+    if (!bodyWrap) {
+      const oldLabel = box.querySelector(".exp-label");
+      const tagSel = box.querySelector("#quizMistakeTags");
+      const noteTa = box.querySelector("#quizUserNote");
+      toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "note-collapse-btn";
+      bodyWrap = document.createElement("div");
+      bodyWrap.className = "note-body-wrap";
+      if (oldLabel) oldLabel.replaceWith(toggleBtn);
+      else box.insertBefore(toggleBtn, box.firstChild);
+      if (tagSel) bodyWrap.appendChild(tagSel);
+      if (noteTa) bodyWrap.appendChild(noteTa);
+      box.appendChild(bodyWrap);
+      toggleBtn.addEventListener("click", () => {
+        const collapsed = box.classList.toggle("is-collapsed");
+        toggleBtn.setAttribute("aria-expanded", String(!collapsed));
+        const arrow = toggleBtn.querySelector(".note-toggle-caret");
+        if (arrow) arrow.textContent = collapsed ? "展开 ▾" : "收起 ▴";
+      });
+    }
+    const hasSavedNote = Boolean((prog.note || "").trim()) || (Array.isArray(prog.mistakeTags) && prog.mistakeTags.length > 0);
+    const shouldExpand = !qState.isCorrect || hasSavedNote;
+    box.classList.toggle("is-collapsed", !shouldExpand);
+    toggleBtn.setAttribute("aria-expanded", String(shouldExpand));
+    const titleStr = hasSavedNote
+      ? "个人错因标记与复盘笔记（已记录 · 自动保存）"
+      : (qState.isCorrect ? "+ 添加个人错因 / 复盘笔记（答对默认折叠）" : "个人错因标记与复盘笔记（自动保存）");
+    toggleBtn.innerHTML = '<span>' + titleStr + '</span><span class="note-toggle-caret">' + (shouldExpand ? "收起 ▴" : "展开 ▾") + "</span>";
+  }
+
+  function renderV2HeroRing(masteryRate, masteredCount, totalCount) {
+    const strip = document.querySelector("#view-dashboard .hero-strip");
+    if (!strip) return;
+    let box = document.getElementById("v2HeroRing");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "v2HeroRing";
+      box.className = "hero-ring-box";
+      const cta = strip.querySelector(".hero-cta");
+      if (cta) strip.insertBefore(box, cta);
+      else strip.appendChild(box);
+    }
+    const pct = Math.max(0, Math.min(100, Number(masteryRate) || 0));
+    const r = 26;
+    const c = 2 * Math.PI * r;
+    const offset = c * (1 - pct / 100);
+    box.innerHTML =
+      '<svg class="hero-ring-svg" viewBox="0 0 64 64" aria-hidden="true">' +
+        '<circle class="hero-ring-track" cx="32" cy="32" r="' + r + '"></circle>' +
+        '<circle class="hero-ring-fill" cx="32" cy="32" r="' + r + '" stroke-dasharray="' + c.toFixed(2) + '" stroke-dashoffset="' + offset.toFixed(2) + '"></circle>' +
+        '<text class="hero-ring-pct" x="32" y="32">' + pct + '%</text>' +
+      '</svg>' +
+      '<div class="hero-ring-meta">' +
+        '<span class="hero-ring-label">全科掌握度</span>' +
+        '<span class="hero-ring-num">' + masteredCount + ' / ' + totalCount + ' 题</span>' +
+      '</div>';
+  }
+
+  function scrollQuizArenaTop() {
+    const arena = document.getElementById("quizArena");
+    if (arena && typeof arena.scrollIntoView === "function") {
+      arena.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+  // === KAING_UI_V2_HELPER_END ===
 
   function shuffle(arr) {
     const copy = arr.slice();
@@ -436,6 +580,7 @@
       </div>
     `;
     document.getElementById("dashboardStats").innerHTML = statsHtml;
+    renderV2HeroRing(masteryRate, masteredCount, items.length);
 
     const smartChoiceCount = choices.filter((it) => isDueForReview(it.id) || getProgress(it.id).status === "untested").length;
     const weakChoiceCount = choices.filter((it) => getProgress(it.id).status === "weak").length;
@@ -879,7 +1024,7 @@
       ? (q.tags || []).map((t) => `<span class="tag-chip"># ${escapeHtml(t)}</span>`).join("")
       : "";
 
-    document.getElementById("quizStem").innerHTML = highlightNegationText(q.stem); const _qc = document.getElementById("questionCard"); if (_qc) { _qc.classList.remove("v2-card-enter"); void _qc.offsetWidth; _qc.classList.add("v2-card-enter"); }
+    document.getElementById("quizStem").innerHTML = highlightNegationText(q.stem); triggerV2CardEnterIfChanged(q.id);
     const isMulti = q.subtype === "multiple" || (q.answer && q.answer.length > 1);
     const typeBadgeEl = document.getElementById("quizTypeBadge");
     if (typeBadgeEl) typeBadgeEl.className = isMulti ? "pill pill-multi" : "pill pill-outline";
@@ -913,14 +1058,25 @@
         btn.classList.add("selected");
       }
 
+      const isElim = !qState.submitted && Array.isArray(qState.eliminatedOrigKeys) && qState.eliminatedOrigKeys.includes(opt.origKey);
+      if (isElim) btn.classList.add("is-eliminated");
+      const elimBtnHtml = qState.submitted
+        ? ""
+        : `<span class="opt-elim-btn" role="button" title="排除法划线（电脑可右键）" aria-label="排除此选项">${isElim ? "↺" : "⊘"}</span>`;
       btn.innerHTML = `
         <span class="opt-letter">${opt.displayKey}</span>
         <span class="opt-text">${escapeHtml(opt.text)}</span>
         ${verdictHtml}
+        ${elimBtnHtml}
       `;
 
       if (!qState.submitted) {
         btn.addEventListener("click", () => toggleQuizOption(opt.origKey, isMulti));
+        btn.addEventListener("contextmenu", (ev) => { ev.preventDefault(); toggleEliminateOption(opt.origKey); });
+        const elimEl = btn.querySelector(".opt-elim-btn");
+        if (elimEl) {
+          elimEl.addEventListener("click", (ev) => { ev.stopPropagation(); toggleEliminateOption(opt.origKey); });
+        }
       }
       optsWrap.appendChild(btn);
     });
@@ -963,6 +1119,7 @@
       expBox.classList.remove("hidden");
       renderQuestionExplanation(qState);
     }
+    syncV2QuizUi(qState, total, isExam);
     renderExamSheet();
   }
 
@@ -971,12 +1128,20 @@
     const qState = quizSession.questions[quizSession.index];
     if (qState.submitted) return;
 
+    if (Array.isArray(qState.eliminatedOrigKeys)) {
+      const eIdx = qState.eliminatedOrigKeys.indexOf(origKey);
+      if (eIdx >= 0) qState.eliminatedOrigKeys.splice(eIdx, 1);
+    }
     if (isMulti) {
       const idx = qState.selectedOrigKeys.indexOf(origKey);
       if (idx >= 0) qState.selectedOrigKeys.splice(idx, 1);
       else qState.selectedOrigKeys.push(origKey);
     } else {
       qState.selectedOrigKeys = [origKey];
+      if (quizSession.mode !== "exam" && isInstantJudgeEnabled()) {
+        submitCurrentAnswer();
+        return;
+      }
     }
     persistQuizSession();
     renderCurrentQuestion();
@@ -995,6 +1160,7 @@
     const selectedSorted = qState.selectedOrigKeys.slice().sort().join(",");
     qState.isCorrect = correctSorted === selectedSorted;
     qState.submitted = true;
+    quizSession.combo = qState.isCorrect ? (quizSession.combo || 0) + 1 : 0;
 
     recordOutcome(qState.item.id, qState.isCorrect ? "correct" : "wrong");
     persistQuizSession();
@@ -1074,6 +1240,7 @@
       const latest = getProgress(q.id);
       updateItemNote(q.id, noteInput.value, latest.mistakeTags);
     };
+    syncV2NoteCollapse(qState, prog);
   }
 
   function prevQuizQuestion() {
@@ -1081,7 +1248,7 @@
     quizSession.index -= 1;
     persistQuizSession();
     renderCurrentQuestion();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    scrollQuizArenaTop();
   }
 
   function nextQuizQuestion() {
@@ -1090,7 +1257,7 @@
       quizSession.index += 1;
       persistQuizSession();
       renderCurrentQuestion();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollQuizArenaTop();
     } else if (quizSession.mode === "exam") {
       gradeAndSubmitExam({ force: false });
     } else {
@@ -2500,6 +2667,18 @@
     document.getElementById("btnPrevQuestion").addEventListener("click", prevQuizQuestion);
     document.getElementById("btnSubmitAnswer").addEventListener("click", submitCurrentAnswer);
     document.getElementById("btnNextQuestion").addEventListener("click", nextQuizQuestion);
+    const expNextBtnEl = document.getElementById("btnExpNextQuestion");
+    if (expNextBtnEl) expNextBtnEl.addEventListener("click", nextQuizQuestion);
+    const expPrevBtnEl = document.getElementById("btnExpPrevQuestion");
+    if (expPrevBtnEl) expPrevBtnEl.addEventListener("click", prevQuizQuestion);
+    const instantJudgeEl = document.getElementById("quizInstantJudge");
+    if (instantJudgeEl) {
+      instantJudgeEl.checked = isInstantJudgeEnabled();
+      instantJudgeEl.addEventListener("change", () => {
+        setInstantJudgeEnabled(instantJudgeEl.checked);
+        showToast(instantJudgeEl.checked ? "已开启「单选即点即判」极速刷题（多选与模考仍需手动确认）" : "已关闭即点即判，恢复手动确认提交");
+      });
+    }
     document.getElementById("btnToggleStar").addEventListener("click", () => {
       if (!quizSession) return;
       const q = quizSession.questions[quizSession.index].item;
