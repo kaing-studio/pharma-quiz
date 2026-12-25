@@ -254,6 +254,26 @@
       .replace(/'/g, "&#39;");
   }
 
+  // === KAING_UI_V2_NEG_HELPER ===
+  const NEG_CUE_RE = /(不包括|不属于|不正确|不恰当|不合适|不符合|不具有|不用于|不产生|不出现|不引起|不能|不可|不得|不会|错误的是|错误的说法|说法错误|叙述错误|描述错误|哪项错误|下列错误|除外|不是)/g;
+  function highlightNegationText(text) {
+    return escapeHtml(text).replace(NEG_CUE_RE, '<mark class="neg-cue">$1</mark>');
+  }
+  function highlightNegationInHtml(html) {
+    if (!html) return "";
+    let inMark = false;
+    return String(html).split(/(<[^>]+>)/g).map((part) => {
+      if (!part) return "";
+      if (part.startsWith("<")) {
+        if (/^<mark\b/i.test(part)) inMark = true;
+        else if (/^<\/mark>/i.test(part)) inMark = false;
+        return part;
+      }
+      if (inMark) return part;
+      return part.replace(NEG_CUE_RE, '<mark class="neg-cue">$1</mark>');
+    }).join("");
+  }
+
   function shuffle(arr) {
     const copy = arr.slice();
     for (let i = copy.length - 1; i > 0; i--) {
@@ -859,7 +879,7 @@
       ? (q.tags || []).map((t) => `<span class="tag-chip"># ${escapeHtml(t)}</span>`).join("")
       : "";
 
-    document.getElementById("quizStem").textContent = q.stem;
+    document.getElementById("quizStem").innerHTML = highlightNegationText(q.stem); const _qc = document.getElementById("questionCard"); if (_qc) { _qc.classList.remove("v2-card-enter"); void _qc.offsetWidth; _qc.classList.add("v2-card-enter"); }
     const isMulti = q.subtype === "multiple" || (q.answer && q.answer.length > 1);
     const typeBadgeEl = document.getElementById("quizTypeBadge");
     if (typeBadgeEl) typeBadgeEl.className = isMulti ? "pill pill-multi" : "pill pill-outline";
@@ -1784,7 +1804,7 @@
                 <button class="btn btn-danger-ghost btn-sm" data-act="delete">删除</button>
               </div>
             </div>
-            <h4 class="bank-item-title">${titleHtml}</h4>
+            <h4 class="bank-item-title">${highlightNegationInHtml(titleHtml)}</h4>
             <div class="bank-item-meta">
               <span>对 ${p.correctCount} · 错 ${p.wrongCount} · 连对 ${p.streak}</span>
               <span>复测计划：${formatRelativeNext(p.nextReviewAt)}</span>
@@ -2715,22 +2735,14 @@
   }
 
   // ==================== 五科快速切换抽屉 ====================
-  const SUBJECT_HUB = [
-    { id: "pharma", name: "药理学错题集", color: "#1d6f6a", online: "/pharma-quiz/", local: "../药理学错题集/index.html" },
-    { id: "pathophys", name: "病理生理学错题集", color: "#8c3b4a", online: "/pathophys-quiz/", local: "../病理生理学错题集/index.html" },
-    { id: "genetics", name: "医学遗传学错题集", color: "#4c4694", online: "/genetics-quiz/", local: "../医学遗传学错题集/index.html" },
-    { id: "anatomy", name: "断层解剖学错题集", color: "#9b4a2c", online: "/anatomy-quiz/", local: "../断层解剖学错题集/index.html" },
-    { id: "xigai", name: "习概错题集", color: "#a8322d", online: "/xigai-quiz/", local: "../习概错题集/index.html" },
-    { id: "preventive", name: "预防医学错题集", color: "#2f6b3c", online: "/preventive-quiz/", local: "../预防医学错题集/index.html" },
-    { id: "healthlaw", name: "卫生法规错题集", color: "#2c5f63", online: "/healthlaw-quiz/", local: "../卫生法规错题集/index.html" }
-  ];
+  const SUBJECT_HUB = [{"id":"pharma","name":"药理学错题集","color":"#1d6f6a","online":"/pharma-quiz/","local":"../药理学错题集/index.html"},{"id":"pathophys","name":"病理生理学错题集","color":"#8c3b4a","online":"/pathophys-quiz/","local":"../病理生理学错题集/index.html"},{"id":"genetics","name":"医学遗传学错题集","color":"#4c4694","online":"/genetics-quiz/","local":"../医学遗传学错题集/index.html"},{"id":"anatomy","name":"断层解剖学错题集","color":"#9b4a2c","online":"/anatomy-quiz/","local":"../断层解剖学错题集/index.html"},{"id":"xigai","name":"习概错题集","color":"#a8322d","online":"/xigai-quiz/","local":"../习概错题集/index.html"},{"id":"preventive","name":"预防医学错题集","color":"#2f6b3c","online":"/preventive-quiz/","local":"../预防医学错题集/index.html"},{"id":"healthlaw","name":"卫生法规错题集","color":"#2c5f63","online":"/healthlaw-quiz/","local":"../卫生法规错题集/index.html"}];
 
   function initSubjectSwitcher(currentId) {
     const btn = document.getElementById("btnToggleSubjects");
     const menu = document.getElementById("subjectMenu");
     if (!btn || !menu) return;
     const isLocalFile = location.protocol === "file:";
-    menu.innerHTML = `<div class="subject-menu-head">七科自测台一键直达</div>` + SUBJECT_HUB.map((s) => {
+    menu.innerHTML = `<a class="subject-link subject-portal-link" href="/" role="menuitem"><span class="subject-link-left"><span class="subject-dot" style="background:var(--text)"></span><span>凯境全 7 科总门户</span></span><span class="subject-tag">一览 ↗</span></a><div class="subject-menu-head">全部 7 科一键直达</div>` + SUBJECT_HUB.map((s) => {
       const isCur = s.id === currentId;
       const href = isCur ? "#" : (isLocalFile ? s.local : s.online);
       return `<a class="subject-link${isCur ? " is-current" : ""}" href="${href}" role="menuitem"${isCur ? ' aria-current="page"' : ""}>

@@ -580,11 +580,13 @@
     backdrop.setAttribute("aria-modal", "true");
     backdrop.setAttribute("aria-labelledby", "gateModalTitle");
 
+    const totalN = Number(CFG.totalSubjects) || 7;
+    const otherN = Math.max(1, totalN - 1);
     const fullText = formatStatsLine(CFG.fullStats);
     const contactTip =
       (cachedVault && cachedVault.contactTip) ||
       CFG.contactTip ||
-      "如需获取七科打包通票或单科激活码，请联系作者获取。";
+      `如需获取全 ${totalN} 科打包通票或单科激活码，请联系作者获取。`;
 
     backdrop.innerHTML = `
       <div class="modal-card gate-modal-card">
@@ -595,7 +597,7 @@
         <div class="modal-body">
           <div class="gate-status-card hidden" id="gateCurrentStatusCard"></div>
           <p class="muted small" id="gateModalIntro" style="margin:0">
-            输入激活码即可立即解锁<strong>${escapeHtml(CFG.subjectName || "本科目")}</strong>完整版（${escapeHtml(fullText)}），已做的试刷进度自动保留。<strong>七科全科通票只需输入一次，切到其他六科自动免密全解。</strong>
+            输入激活码即可立即解锁<strong>${escapeHtml(CFG.subjectName || "本科目")}</strong>完整版（${escapeHtml(fullText)}），已做的试刷进度自动保留。<strong>全 ${totalN} 科通票只需输入一次，切到其他 ${otherN} 科自动免密全解。</strong>
           </p>
           <label class="field">
             <span id="gateInputLabel">请输入激活码</span>
@@ -802,11 +804,12 @@
       banner.className = "gate-demo-banner";
       banner.id = "gateDemoBanner";
 
-      let subLine = `当前开放精选体验（${demoDesc}），解锁后立即获得完整 ${fullDesc}；七科全科通票只需输码一次，切科自动全解。`;
+      const totalN = Number(CFG.totalSubjects) || 7;
+      let subLine = `当前开放精选体验（${demoDesc}），解锁后立即获得完整 ${fullDesc}；全 ${totalN} 科通票只需输码一次，切科自动全解。`;
       if (statusNotice) {
         subLine = statusNotice;
       } else if (hasOtherSubjectCode) {
-        subLine = `检测到本机已保存其他科目的单科码，当前科目暂为精选试刷（${demoDesc}）；输入本科目码或七科通票即可解锁完整 ${fullDesc}。`;
+        subLine = `检测到本机已保存其他科目的单科码，当前科目暂为精选试刷（${demoDesc}）；输入本科目码或全 ${totalN} 科通票即可解锁完整 ${fullDesc}。`;
       } else if (!isCryptoSupported()) {
         subLine = `当前为本地离线打开，仅提供精选试刷（${demoDesc}）；如需解锁完整 ${fullDesc}，请访问官方在线网址。`;
       }

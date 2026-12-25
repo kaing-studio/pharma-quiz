@@ -1882,3 +1882,169 @@ textarea {
   .exam-sheet-grid { grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); gap: 5px; }
   .sheet-cell { height: 31px; font-size: 0.78rem; }
 }
+
+/* === KAING_UI_V2_START === */
+/* 全科 v2.0 质感微升级：首屏饰线、否定词防呆高亮、答题微动效、移动端顶栏去截断与首屏紧凑化 */
+
+.hero-strip {
+  position: relative;
+  box-shadow: inset 0 3px 0 var(--accent), var(--shadow-sm);
+}
+
+.subject-portal-link {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+  padding-bottom: 9px;
+  font-weight: 600;
+}
+
+.neg-cue {
+  display: inline;
+  background: color-mix(in srgb, var(--red) 11%, transparent);
+  color: var(--red);
+  border-bottom: 1.5px dashed color-mix(in srgb, var(--red) 56%, transparent);
+  padding: 0 3px;
+  margin: 0 1px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+[data-theme="dark"] .neg-cue {
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--red) 64%, transparent);
+}
+
+.option-item {
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+}
+
+.option-item:active:not(.is-locked) {
+  transform: scale(0.994);
+}
+
+.exp-mnemonic {
+  position: relative;
+  border-left: 3.5px solid var(--accent) !important;
+  background: linear-gradient(90deg, var(--accent-soft) 0%, var(--surface-soft) 88%) !important;
+  padding: 12px 15px !important;
+  border-radius: var(--radius-sm);
+}
+
+.exp-mnemonic .exp-label {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.exp-mnemonic p {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+@keyframes kaingCardIn {
+  from { opacity: 0.35; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes kaingWrongNudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  55% { transform: translateX(3px); }
+  80% { transform: translateX(-1.5px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .question-card.v2-card-enter {
+    animation: kaingCardIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .option-item.is-wrong {
+    animation: kaingWrongNudge 0.26s ease;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-strip {
+    padding: 14px 15px;
+    gap: 11px;
+  }
+  .hero-strip .eyebrow {
+    font-size: 0.68rem;
+    margin-bottom: 3px;
+  }
+  .hero-strip h2 {
+    font-size: 1.08rem;
+    line-height: 1.32;
+    margin-bottom: 4px;
+  }
+  .hero-strip .muted {
+    font-size: 0.82rem;
+    line-height: 1.48;
+  }
+  .hero-cta .btn {
+    min-height: 40px;
+    padding: 7px 10px;
+    font-size: 0.86rem;
+  }
+  .stats-grid {
+    margin-top: 12px;
+    gap: 8px;
+  }
+  .stat-card {
+    padding: 10px 12px;
+  }
+  .stat-label {
+    font-size: 0.76rem;
+    margin-bottom: 3px;
+  }
+  .stat-value {
+    font-size: 1.38rem;
+  }
+  .stat-sub {
+    font-size: 0.72rem;
+    margin-top: 2px;
+  }
+  .section-head {
+    margin: 18px 0 10px;
+  }
+  .mode-grid {
+    gap: 9px;
+    margin-bottom: 16px;
+  }
+  .mode-card {
+    padding: 13px 14px;
+  }
+  .mode-card p {
+    margin-bottom: 8px;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .brand-text h1[data-short] {
+    font-size: 0;
+    line-height: 1.25;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .brand-text h1[data-short]::before {
+    content: attr(data-short);
+    font-size: 0.92rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: var(--text);
+  }
+  #btnOpenAddModal[data-short] {
+    font-size: 0;
+    min-width: 30px;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+  #btnOpenAddModal[data-short]::before {
+    content: attr(data-short);
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+}
+/* === KAING_UI_V2_END === */
