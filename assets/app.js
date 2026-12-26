@@ -575,7 +575,8 @@
         '<span class="hero-ring-label">全科掌握度</span>' +
         '<span class="hero-ring-num">' + masteredCount + ' / ' + totalCount + ' 题</span>' +
       '</div>';
-    syncV2DemoLabels();
+    if (typeof queueMicrotask === "function") queueMicrotask(syncV2DemoLabels);
+    else setTimeout(syncV2DemoLabels, 0);
   }
 
   function scrollQuizArenaTop() {

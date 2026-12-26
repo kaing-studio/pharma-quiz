@@ -253,6 +253,16 @@
   gap: 2px;
 }
 
+.gate-price-tile.is-free {
+  grid-column: 1 / -1;
+  border-color: color-mix(in srgb, var(--green, #257a4b) 42%, var(--border));
+  background: var(--green-soft, var(--surface));
+}
+
+.gate-price-tile.is-free .gate-price-val {
+  color: var(--green, #257a4b);
+}
+
 .gate-price-tile.is-featured {
   border-color: var(--accent);
   background: var(--accent-soft, var(--surface));
@@ -260,13 +270,22 @@
 
 .gate-price-name {
   font-size: 0.74rem;
-  color: var(--text-muted);
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 .gate-price-val {
-  font-size: 1.04rem;
+  font-size: 1.06rem;
+  font-weight: 800;
   color: var(--text);
   font-variant-numeric: tabular-nums;
+}
+
+.gate-price-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+  margin-top: 1px;
 }
 
 .gate-log-entry {

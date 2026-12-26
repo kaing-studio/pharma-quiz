@@ -37,6 +37,7 @@
     tier: "demo",
     tail: "",
     label: "免费试刷版",
+    scopes: [],
     exp: null
   };
 
@@ -475,13 +476,20 @@
           }
         }
         toRemove.forEach((k) => localStorage.removeItem(k));
+      } else if (scopes.length > 1) {
+        // 指定多科组合码（如 预防医学+病理生理学 免费个人码）：同时写入所含全部科目，输一次即可跨这几科自动免密全解
+        scopes.forEach((subId) => {
+          if (subId && subId !== "ALL") {
+            localStorage.setItem(`kaing_lic_${subId}_v1`, normCode);
+          }
+        });
       } else {
         localStorage.setItem(SUBJECT_CODE_KEY, normCode);
       }
     } catch (_) {}
   }
 
-  function clearSavedCode(mode = "current") {
+  function clearSavedCode(mode = "current", extraScopes = null) {
     try {
       if (mode === "all") {
         const toRemove = [];
@@ -492,6 +500,11 @@
           }
         }
         toRemove.forEach((k) => localStorage.removeItem(k));
+      } else if (Array.isArray(extraScopes) && extraScopes.length > 1) {
+        extraScopes.forEach((subId) => {
+          if (subId && subId !== "ALL") localStorage.removeItem(`kaing_lic_${subId}_v1`);
+        });
+        localStorage.removeItem(SUBJECT_CODE_KEY);
       } else {
         localStorage.removeItem(SUBJECT_CODE_KEY);
       }
@@ -605,18 +618,20 @@
     const wxMatch = String(contactTip).match(/VX[:：]\s*([A-Za-z0-9_-]+)/i);
     const wechatId = wxMatch ? wxMatch[1] : "k15779829635";
     const pr = CFG.pricing || {};
-    const hasExplicitPrice = Boolean(pr.singlePrice || pr.bundlePrice);
+    const hasExplicitPrice = Boolean(pr.freeTierPrice || pr.singlePrice || pr.bundlePrice);
     const priceStripHtml = hasExplicitPrice
       ? `<div class="gate-price-grid">
-          ${pr.singlePrice ? `<div class="gate-price-tile"><span class="gate-price-name">单科完整版</span><strong class="gate-price-val">${escapeHtml(pr.singlePrice)}</strong></div>` : ""}
-          ${pr.bundlePrice ? `<div class="gate-price-tile is-featured"><span class="gate-price-name">全 ${totalN} 科通票</span><strong class="gate-price-val">${escapeHtml(pr.bundlePrice)}</strong></div>` : ""}
+          ${pr.freeTierPrice ? `<div class="gate-price-tile is-free"><span class="gate-price-name">${escapeHtml(pr.freeTierTitle || "未考 2 科")}</span><strong class="gate-price-val">${escapeHtml(pr.freeTierPrice)}</strong>${pr.freeTierNote ? `<span class="gate-price-sub">${escapeHtml(pr.freeTierNote)}</span>` : ""}</div>` : ""}
+          ${pr.singlePrice ? `<div class="gate-price-tile"><span class="gate-price-name">${escapeHtml(pr.singleTitle || "单科完整版")}</span><strong class="gate-price-val">${escapeHtml(pr.singlePrice)}</strong>${pr.singleNote ? `<span class="gate-price-sub">${escapeHtml(pr.singleNote)}</span>` : ""}</div>` : ""}
+          ${pr.bundlePrice ? `<div class="gate-price-tile is-featured"><span class="gate-price-name">${escapeHtml(pr.bundleTitle || `全 ${totalN} 科资料包`)}</span><strong class="gate-price-val">${escapeHtml(pr.bundlePrice)}</strong>${pr.bundleNote ? `<span class="gate-price-sub">${escapeHtml(pr.bundleNote)}</span>` : ""}</div>` : ""}
         </div>`
       : "";
-    const rulesValidity = pr.validity || "激活码默认长期有效（如有特殊期限以发码备注为准）";
-    const rulesDevice = pr.devicePolicy || "限本人常用手机/电脑备考使用；换手机或清缓存只需重输原激活码即可恢复完整题库";
-    const rulesUpgrade = pr.upgradePolicy || "已购单科后续升级全科通票，支持按已付金额抵扣补差";
-    const rulesRefund = pr.refundPolicy || "全部科目均先开放免费精选试刷，建议满意后再解锁；激活码为虚拟数字权益，一经发出不支持无理由退款（如遇系统故障无法正常使用全额退款）";
-    const rulesLeak = pr.antiLeakPolicy || "授权页面含防泄露溯源标识，仅限本人使用；严禁批量截图、外借或二次转售，违规激活码将被停用";
+    const rulesValidity = pr.validity || "激活码在现有科目范围内长期有效";
+    const rulesFuture = pr.futurePolicy || "";
+    const rulesDevice = pr.devicePolicy || "个人激活码仅限本人常用设备使用，换手机或清缓存凭原激活码即可恢复";
+    const rulesUpgrade = pr.upgradePolicy || "已购单科升级全科资料包支持全额抵扣补差";
+    const rulesRefund = pr.refundPolicy || "请先免费试刷满意后再开通；付费激活码发出后不支持无理由退款，系统故障无法使用无条件全额退款";
+    const rulesLeak = pr.antiLeakPolicy || "授权页面含防泄露溯源标识，公开转售、共享或大规模传播的激活码将被停用";
 
     backdrop.innerHTML = `
       <div class="modal-card gate-modal-card">
@@ -652,17 +667,18 @@
           </div>
 
           <div class="gate-rules-box" id="gateRulesBox">
-            <div class="gate-rules-head">授权说明、有效期与服务规则</div>
+            <div class="gate-rules-head">开通方案、明码标价与使用规则</div>
             ${priceStripHtml}
             <ul class="gate-rules-list">
-              <li><strong>有效期与范围</strong>：${escapeHtml(rulesValidity)}；单科版解锁本科，全 ${totalN} 科通票同站一码全解${hasExplicitPrice ? "" : "（当前价格请加微信咨询）"}。</li>
+              <li><strong>有效期与更新</strong>：${escapeHtml(rulesValidity)}。</li>
+              ${rulesFuture ? `<li><strong>后续新学期科目</strong>：${escapeHtml(rulesFuture)}。</li>` : ""}
               <li><strong>单科补差升级</strong>：${escapeHtml(rulesUpgrade)}。</li>
-              <li><strong>设备与进度恢复</strong>：${escapeHtml(rulesDevice)}；个人进度可在总门户「本机管理」一键导出/导入备份。</li>
+              <li><strong>设备与进度恢复</strong>：${escapeHtml(rulesDevice)}；个人进度可在总门户「本机管理」随时导出/导入备份。</li>
               <li><strong>试刷与退款规则</strong>：${escapeHtml(rulesRefund)}。</li>
               <li><strong>防泄露溯源</strong>：${escapeHtml(rulesLeak)}。</li>
             </ul>
             <div class="gate-contact-bar">
-              <span class="gate-contact-text" id="gateContactTip">获取通票 / 单科码：<strong>VX: ${escapeHtml(wechatId)}</strong>（备注「错题集」）</span>
+              <span class="gate-contact-text" id="gateContactTip">领免费 2 科码 / 开通资料包：<strong>VX: ${escapeHtml(wechatId)}</strong>（备注「错题集」）</span>
               <button type="button" class="btn btn-outline btn-sm" id="gateBtnCopyWx">复制微信号</button>
             </div>
           </div>
@@ -804,9 +820,12 @@
         await idbPutVault(CFG.subjectId, (vault && vault.rev) || CFG.vaultRev, vault);
 
         const env = res.envelope || {};
-        const isAllScope = env.owner || env.tier === "vip" || env.tier === "bundle" || (Array.isArray(env.scopes) && env.scopes.includes("ALL"));
+        const envScopes = Array.isArray(env.scopes) ? env.scopes : [];
+        const isAllScope = env.owner || env.tier === "vip" || env.tier === "bundle" || envScopes.includes("ALL");
         const scopeDesc = isAllScope
           ? `全部 ${totalN} 科（切科自动免密全解）`
+          : envScopes.length > 1
+          ? `已自动同时解锁所含 ${envScopes.length} 科（切至另一科自动生效）`
           : `${CFG.subjectName || "当前科目"}（${fullText}）`;
         const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -854,7 +873,7 @@
     confirmLogoutBtn.addEventListener("click", () => {
       const st = window.__KAING_LICENSE_STATE;
       const isShared = st.owner || st.tier === "vip" || st.tier === "bundle";
-      clearSavedCode(isShared ? "all" : "current");
+      clearSavedCode(isShared ? "all" : "current", st.scopes);
       window.location.reload();
     });
 
@@ -1232,6 +1251,7 @@
               tier: env.tier || "single",
               tail: env.tail || "",
               label: env.label || "已授权版",
+              scopes: Array.isArray(env.scopes) ? env.scopes : [],
               exp: env.exp || null
             };
             statusNotice = "";
