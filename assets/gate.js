@@ -604,6 +604,19 @@
       `如需获取全 ${totalN} 科打包通票或单科激活码，请联系作者获取。`;
     const wxMatch = String(contactTip).match(/VX[:：]\s*([A-Za-z0-9_-]+)/i);
     const wechatId = wxMatch ? wxMatch[1] : "k15779829635";
+    const pr = CFG.pricing || {};
+    const hasExplicitPrice = Boolean(pr.singlePrice || pr.bundlePrice);
+    const priceStripHtml = hasExplicitPrice
+      ? `<div class="gate-price-grid">
+          ${pr.singlePrice ? `<div class="gate-price-tile"><span class="gate-price-name">单科完整版</span><strong class="gate-price-val">${escapeHtml(pr.singlePrice)}</strong></div>` : ""}
+          ${pr.bundlePrice ? `<div class="gate-price-tile is-featured"><span class="gate-price-name">全 ${totalN} 科通票</span><strong class="gate-price-val">${escapeHtml(pr.bundlePrice)}</strong></div>` : ""}
+        </div>`
+      : "";
+    const rulesValidity = pr.validity || "激活码默认长期有效（如有特殊期限以发码备注为准）";
+    const rulesDevice = pr.devicePolicy || "限本人常用手机/电脑备考使用；换手机或清缓存只需重输原激活码即可恢复完整题库";
+    const rulesUpgrade = pr.upgradePolicy || "已购单科后续升级全科通票，支持按已付金额抵扣补差";
+    const rulesRefund = pr.refundPolicy || "全部科目均先开放免费精选试刷，建议满意后再解锁；激活码为虚拟数字权益，一经发出不支持无理由退款（如遇系统故障无法正常使用全额退款）";
+    const rulesLeak = pr.antiLeakPolicy || "授权页面含防泄露溯源标识，仅限本人使用；严禁批量截图、外借或二次转售，违规激活码将被停用";
 
     backdrop.innerHTML = `
       <div class="modal-card gate-modal-card">
@@ -639,11 +652,14 @@
           </div>
 
           <div class="gate-rules-box" id="gateRulesBox">
-            <div class="gate-rules-head">授权说明、恢复与防泄露规则</div>
+            <div class="gate-rules-head">授权说明、有效期与服务规则</div>
+            ${priceStripHtml}
             <ul class="gate-rules-list">
-              <li><strong>单科 / 全科通票</strong>：单科版解锁本科目；全 ${totalN} 科通票同站输入一次全科通用（当前价格与咨询请加微信了解）。</li>
-              <li><strong>换设备与清缓存</strong>：重新输入原激活码即可恢复完整题库；学习进度存于本机，可在总门户「本机管理」一键导出/导入备份。</li>
-              <li><strong>防泄露溯源</strong>：授权页面带防泄露溯源标识，仅限本人备考使用，严禁批量截图、外借或转售，违规激活码将被停用。</li>
+              <li><strong>有效期与范围</strong>：${escapeHtml(rulesValidity)}；单科版解锁本科，全 ${totalN} 科通票同站一码全解${hasExplicitPrice ? "" : "（当前价格请加微信咨询）"}。</li>
+              <li><strong>单科补差升级</strong>：${escapeHtml(rulesUpgrade)}。</li>
+              <li><strong>设备与进度恢复</strong>：${escapeHtml(rulesDevice)}；个人进度可在总门户「本机管理」一键导出/导入备份。</li>
+              <li><strong>试刷与退款规则</strong>：${escapeHtml(rulesRefund)}。</li>
+              <li><strong>防泄露溯源</strong>：${escapeHtml(rulesLeak)}。</li>
             </ul>
             <div class="gate-contact-bar">
               <span class="gate-contact-text" id="gateContactTip">获取通票 / 单科码：<strong>VX: ${escapeHtml(wechatId)}</strong>（备注「错题集」）</span>
@@ -905,6 +921,59 @@
     setTimeout(() => inputEl.focus(), 60);
   }
 
+  function openChangelogModal() {
+    let backdrop = document.getElementById("kaingChangelogModal");
+    if (!backdrop) {
+      backdrop = document.createElement("div");
+      backdrop.className = "modal-backdrop hidden";
+      backdrop.id = "kaingChangelogModal";
+      backdrop.setAttribute("role", "dialog");
+      backdrop.setAttribute("aria-modal", "true");
+      backdrop.setAttribute("aria-labelledby", "gateChangelogTitle");
+
+      const logs = Array.isArray(CFG.changelog) && CFG.changelog.length > 0
+        ? CFG.changelog
+        : [{ date: "2026-12-26", version: "当前版", items: ["持续核校题库解析与刷题体验优化"] }];
+      const bodyHtml = logs.map((entry) => `
+        <div class="gate-log-entry">
+          <div class="gate-log-head">
+            <strong>${escapeHtml(entry.version || "更新")}</strong>
+            <span class="gate-log-date">${escapeHtml(entry.date || "")}</span>
+          </div>
+          <ul class="gate-rules-list">
+            ${(entry.items || []).map((it) => `<li>${escapeHtml(it)}</li>`).join("")}
+          </ul>
+        </div>
+      `).join("");
+
+      backdrop.innerHTML = `
+        <div class="modal-card gate-modal-card">
+          <div class="modal-head">
+            <h3 id="gateChangelogTitle">题库与体验更新日志</h3>
+            <button type="button" class="btn btn-ghost btn-icon" id="gateBtnCloseChangelog" aria-label="关闭">✕</button>
+          </div>
+          <div class="modal-body">
+            ${bodyHtml}
+            <div class="modal-footer" style="justify-content:flex-end;">
+              <button type="button" class="btn btn-ghost" id="gateBtnDoneChangelog">关闭</button>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(backdrop);
+      const close = () => backdrop.classList.add("hidden");
+      backdrop.querySelector("#gateBtnCloseChangelog").addEventListener("click", close);
+      backdrop.querySelector("#gateBtnDoneChangelog").addEventListener("click", close);
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) close();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !backdrop.classList.contains("hidden")) close();
+      });
+    }
+    backdrop.classList.remove("hidden");
+  }
+
   function injectGateUi({ statusNotice = "", hasOtherSubjectCode = false, networkRetryMode = false } = {}) {
     const st = window.__KAING_LICENSE_STATE;
 
@@ -973,19 +1042,26 @@
       const footer = document.createElement("footer");
       footer.className = "gate-footer-mark";
       footer.id = "gateFooterMark";
-      const bankUpdated = (window[CFG.bankVar] && window[CFG.bankVar].updatedAt) || "";
-      const verSuffix = bankUpdated ? ` · 题库更新 ${bankUpdated}` : "";
+      const bankUpdated =
+        (Array.isArray(CFG.changelog) && CFG.changelog[0] && CFG.changelog[0].date) ||
+        (window[CFG.bankVar] && window[CFG.bankVar].updatedAt) ||
+        "2026-12-26";
       const leftText = st.owner
-        ? `凯境自测台 · 完整版${verSuffix}`
+        ? `凯境自测台 · 完整版`
         : st.unlocked
-        ? `已授权 · ${st.label} · 授权编号 #${st.tail}${st.exp ? ` · 有效期至 ${st.exp}` : ""}${verSuffix}`
-        : `免费试刷体验版 · 完整题库含 ${formatStatsLine(CFG.fullStats)}${verSuffix}`;
+        ? `已授权 · ${st.label} · 授权编号 #${st.tail}${st.exp ? ` · 有效期至 ${st.exp}` : ""}`
+        : `免费试刷体验版 · 完整题库含 ${formatStatsLine(CFG.fullStats)}`;
       footer.innerHTML = `
         <span>${escapeHtml(leftText)}</span>
-        <button type="button" class="gate-footer-link" id="btnFooterManageLicense">${st.unlocked ? "管理授权" : "输入激活码"}</button>
+        <span class="gate-footer-links">
+          <button type="button" class="gate-footer-link" id="btnFooterChangelog">更新日志 · ${escapeHtml(bankUpdated)}</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" class="gate-footer-link" id="btnFooterManageLicense">${st.unlocked ? "管理授权" : "输入激活码"}</button>
+        </span>
       `;
       document.body.appendChild(footer);
       footer.querySelector("#btnFooterManageLicense").addEventListener("click", () => openLicenseModal());
+      footer.querySelector("#btnFooterChangelog").addEventListener("click", () => openChangelogModal());
     }
 
     if (st.unlocked && !st.owner && !document.getElementById("gateWatermarkBadge")) {

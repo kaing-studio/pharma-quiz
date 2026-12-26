@@ -1992,10 +1992,22 @@ textarea {
   border-bottom-color: color-mix(in srgb, var(--red) 68%, transparent);
 }
 
-/* 选项触控与选中态增强 */
+/* 选项触控与选中态增强（彻底消除手机粘连 :hover 与切题幽灵描边） */
 .option-item {
   min-height: 50px;
   transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+}
+
+.option-item:hover:not(.locked):not(.selected) {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .options-list:not(.v2-suppress-hover) .option-item:hover:not(.locked):not(.selected) {
+    border-color: var(--border-strong);
+    background: var(--surface-soft);
+  }
 }
 
 .option-item:active:not(.locked) {
@@ -2008,13 +2020,18 @@ textarea {
   background: color-mix(in srgb, var(--accent-soft) 82%, var(--surface)) !important;
 }
 
+.option-item:focus {
+  outline: none;
+}
+
 .option-item:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 1px;
 }
 
-.option-item:focus:not(:focus-visible) {
-  outline: none;
+/* 对比卡筛选栏桌面与移动端防截断 */
+.contrast-controls select {
+  min-width: 158px;
 }
 
 /* 乱序原卷序号极淡对照小标（仅提交判分后显示） */
@@ -2457,6 +2474,25 @@ textarea {
 }
 
 @media (max-width: 640px) {
+  /* 对比卡「分类 / 范围」下拉在手机端舒展占整行，彻底消灭文字截断 */
+  .contrast-controls {
+    width: 100%;
+    gap: 8px;
+  }
+  .contrast-controls .field.inline {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+    width: 100%;
+  }
+  .contrast-controls .field.inline > span {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .contrast-controls select {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+  }
   /* 答题页轻量沉浸：减弱顶部无关视觉噪声，放大选项触控手感 */
   body.is-quizzing .brand-sub,
   body.is-quizzing #btnOpenAddModal,
