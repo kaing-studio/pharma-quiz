@@ -11,8 +11,8 @@
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="assets/styles.css?v=my2q8ji1" />
-  <link rel="stylesheet" href="assets/gate.css?v=my2q8ji1" />
+  <link rel="stylesheet" href="assets/styles.css?v=my3rhj2e" />
+  <link rel="stylesheet" href="assets/gate.css?v=my3rhj2e" />
 </head>
 <body>
   <header class="topbar">
@@ -250,6 +250,7 @@
           <!-- 解析区 -->
           <div class="explanation-box hidden" id="quizExplanation">
             <div class="result-banner" id="quizResultBanner"></div>
+            <div class="shuffle-remap-notice hidden" id="quizShuffleNotice"></div>
 
             <div class="exp-block">
               <div class="exp-label">核心机制与解析</div>
@@ -276,6 +277,7 @@
               <button type="button" class="btn btn-outline btn-sm" id="btnExpPrevQuestion">← 上一题</button>
               <button type="button" class="btn btn-primary" id="btnExpNextQuestion">下一题 →</button>
             </div>
+            <div class="exp-issue-bar"><button type="button" class="exp-issue-link" id="btnReportQuestionIssue" title="复制题号用于向作者反馈题干或解析瑕疵">⚑ 反馈本题瑕疵</button></div>
           </div>
         </article>
 
@@ -580,7 +582,7 @@
         <label class="field">
           <span>我的专属同步口令（4~64 位）</span>
           <div class="passphrase-row">
-            <input type="password" id="cloudPassphraseInput" placeholder="例如：kaing2026（请记住并保密）" autocomplete="off" />
+            <input type="password" id="cloudPassphraseInput" placeholder="输入 8 位以上自定义私人口令（自动忽略空格、不区分大小写）" autocomplete="off" />
             <button type="button" class="btn btn-outline btn-sm" id="btnTogglePassVis">显示</button>
           </div>
         </label>
@@ -592,6 +594,29 @@
 
         <div class="cloud-status-box" id="cloudSyncStatusBox">
           当前状态：未开启云同步（纯本地存储）
+        </div>
+
+        <div class="cloud-scope-note">
+          <strong>同步范围：</strong>掌握度、薄弱标记、收藏、错因笔记、自录题与卡片自评（一次开启全 7 科自动共用，各科独立不串库）；<strong>仅本机保留：</strong>明暗主题、断点续刷位置与模拟考倒计时。
+        </div>
+
+        <div class="cloud-inline-confirm hidden" id="cloudNewSpaceConfirm">
+          <div class="cloud-inline-confirm-title">未在云端找到已有进度</div>
+          <div id="cloudNewSpaceText"></div>
+          <div class="cloud-inline-confirm-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnCancelNewCloudSpace">返回核对</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnConfirmNewCloudSpace">确认创建新空间</button>
+          </div>
+        </div>
+
+        <div class="cloud-inline-confirm is-danger hidden" id="cloudDisconnectConfirm">
+          <div class="cloud-inline-confirm-title">确认断开本机云同步？</div>
+          <div>仅清除本机记住的同步口令并停止自动同步；你的<strong>本地做题进度和云端备份均完整保留</strong>，随时可重输口令续连。</div>
+          <div class="cloud-inline-confirm-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnCancelDisconnectCloud">先不断开</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnConfirmDisconnectOne">仅断开本科</button>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="btnConfirmDisconnectAll">断开全部 7 科</button>
+          </div>
         </div>
 
         <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
@@ -626,8 +651,8 @@
   <!-- 轻提示 Toast -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data/bank.demo.js?v=my2q8ji1"></script>
-  <script>window.__KAING_GATE_CONFIG = {"subjectId":"pharma","subjectName":"药理学错题集","repoSlug":"pharma-quiz","bankVar":"PHARMA_BANK","totalSubjects":7,"vaultUrl":"data/vault.json","vaultGzUrl":"data/vault.gz.my2q8ji1.json","vaultGzLatestUrl":"data/vault.gz.json","vaultPlainKb":2584.1,"vaultGzKb":728.6,"appUrl":"assets/app.js","vaultRev":"my2q8ji1","demoStats":{"items":20,"choice":15,"flashcard":5,"contrastCards":0},"fullStats":{"items":1248,"choice":1080,"flashcard":168,"contrastCards":0},"contactTip":"如需获取「七科打包通票」或单科激活码，请联系 VX:k15779829635——Kaing-STUDIO（七科同站输入一次即可全科自动解锁）。"};</script>
-  <script src="assets/gate.js?v=my2q8ji1"></script>
+  <script src="data/bank.demo.js?v=my3rhj2e"></script>
+  <script>window.__KAING_GATE_CONFIG = {"subjectId":"pharma","subjectName":"药理学错题集","repoSlug":"pharma-quiz","bankVar":"PHARMA_BANK","totalSubjects":7,"vaultUrl":"data/vault.json","vaultGzUrl":"data/vault.gz.my3rhj2e.json","vaultGzLatestUrl":"data/vault.gz.json","vaultPlainKb":2584,"vaultGzKb":728.5,"appUrl":"assets/app.js","vaultRev":"my3rhj2e","demoStats":{"items":20,"choice":15,"flashcard":5,"contrastCards":0},"fullStats":{"items":1248,"choice":1080,"flashcard":168,"contrastCards":0},"contactTip":"如需获取「七科打包通票」或单科激活码，请联系 VX:k15779829635——Kaing-STUDIO（七科同站输入一次即可全科自动解锁）。"};</script>
+  <script src="assets/gate.js?v=my3rhj2e"></script>
 </body>
 </html>

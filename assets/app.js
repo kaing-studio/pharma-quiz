@@ -255,9 +255,20 @@
   }
 
   // === KAING_UI_V2_HELPER_START ===
+  const V2_SUBJECT_ID = "pharma";
+  const V2_SUBJECT_NAME = "药理学错题集";
+  const V2_CLOUD_NS = "";
   const NEG_CUE_RE = /(不包括|不属于|不正确|不恰当|不合适|不符合|不具有|不用于|不产生|不出现|不引起|不能|不可|不得|不会|错误的是|错误的说法|说法错误|叙述错误|描述错误|哪项错误|下列错误|除外|不是)/g;
   const INSTANT_JUDGE_KEY = "kaing_instant_judge_v1";
+  const SHARED_CLOUD_KEY_STORAGE = "kaing_owner_cloud_sync_v1";
+  const SHARED_CLOUD_META_STORAGE = "kaing_owner_cloud_meta_v1";
+  const V2_BANK_PAGE_SIZE = 40;
   let _v2LastRenderedKey = "";
+  let _v2BankLimit = V2_BANK_PAGE_SIZE;
+  let _v2BankFilterSig = "";
+  let _v2UndoToastTimer = null;
+  let _v2PendingNewCloudKey = null;
+  let _v2PendingCloudAuto = true;
 
   function highlightNegationText(text) {
     return escapeHtml(text).replace(NEG_CUE_RE, '<mark class="neg-cue">$1</mark>');
@@ -278,6 +289,133 @@
     }).join("");
   }
 
+  function buildOptionKeyMap(qState) {
+    if (!qState || !Array.isArray(qState.renderedOptions)) return null;
+    const map = {};
+    let changed = false;
+    for (const opt of qState.renderedOptions) {
+      map[opt.origKey] = opt.displayKey;
+      if (opt.origKey !== opt.displayKey) changed = true;
+    }
+    return changed ? map : null;
+  }
+
+  function remapOptionLettersInText(text, keyMap) {
+    if (!text || !keyMap) return text;
+    const s = String(text);
+    const validKeys = new Set(Object.keys(keyMap));
+    const P = "\uE000";
+
+    const mapSingle = (ch) => (validKeys.has(ch) ? P + keyMap[ch] : ch);
+    const mapGroup = (grp) => {
+      if (/^[A-E]{2,5}$/.test(grp)) {
+        return grp.split("").map((c) => (validKeys.has(c) ? keyMap[c] : c)).sort().map((c) => P + c).join("");
+      }
+      const tokens = grp.split(/([、,，/和与及\s]+)/);
+      const letters = [];
+      for (let i = 0; i < tokens.length; i += 2) {
+        if (/^[A-E]$/.test(tokens[i])) letters.push(validKeys.has(tokens[i]) ? keyMap[tokens[i]] : tokens[i]);
+      }
+      letters.sort();
+      let li = 0;
+      return tokens.map((tok, i) => (i % 2 === 0 && /^[A-E]$/.test(tok) ? P + letters[li++] : tok)).join("");
+    };
+
+    let out = s;
+
+    // 1. 显式前导词（含“排除 D”等空格变体）
+    const leadRe = /(故选|应选|本题选|按排除法选|排除法选|故本题选|选|标准答案[是为：:\s]*|正确答案[是为：:\s]*|答案[是为：:\s]*|排除|对应本题|对应)\s*([A-E](?:(?:\s*[、,，/]\s*|\s*[和与及]\s*)[A-E])*|[A-E]{2,5})(?![A-Za-z0-9\uE000\-－型群类级组波带区期度细胞受体酶素酸醇胺苷酯酮酚醛肽糖蛋白病毒杆菌球菌毒素抗原抗体基因])/g;
+    out = out.replace(leadRe, (full, lead, grp) => {
+      const sepMatch = full.slice(lead.length).match(/^(\s*)/);
+      return lead + (sepMatch ? sepMatch[1] : "") + mapGroup(grp);
+    });
+
+    // 2. 显式选项后缀词
+    const trailRe = /(?<![A-Za-z0-9\uE000\-－维生素甲乙丙丁戊型群类级组])([A-E](?:(?:\s*[、,，/]\s*|\s*[和与及]\s*)[A-E])*|[A-E]{2,5})(\s*(?:项|选项|均属于|均属|均为|均是|均错|均对|均不|均在|均非|均无|均指|均见于|均可|均应|均能|均须|均有|均与|正确|错误|错在|错(?![误综])|对(?![照比应于象称症])|为干扰|为错误|为正确|表述错误|表述正确|说法错误|说法正确|描述错误|描述正确|叙述错误|叙述正确|不符合|不属于|仅指|仅片面|本身|不足以|同理))/g;
+    out = out.replace(trailRe, (full, grp, trail) => mapGroup(grp) + trail);
+
+    // 3. 选项字母紧跟中文括号释义：B（毒理学数据）、C（药效学数据）
+    const letterParenRe = /(^|[。；！？，、\n]\s*|[和与及]\s*)([A-E])([（(][^）)\n]{2,36}[）)])/g;
+    out = out.replace(letterParenRe, (full, pre, ch, paren, offset, str) => {
+      const before = str.slice(Math.max(0, offset - 4), offset);
+      if (/[A-Za-z0-9维生素甲乙丙丁戊]$/.test(before)) return full;
+      if (!/[\u4e00-\u9fa5]{2}/.test(paren)) return full;
+      return pre + mapSingle(ch) + paren;
+    });
+
+    // 4. 括号内纯选项汇总：（ABC）、（A错）、（A、E错）——保护 吸收（A）/分布（D）/排泄（E）等医学缩写
+    const parenRe = /([（(])(\s*)([A-E](?:(?:\s*[、,，/]\s*|\s*[和与及]\s*)[A-E])*|[A-E]{2,5})(\s*(?:项|选项|错|对|正确|错误)?)(\s*[）)])/g;
+    out = out.replace(parenRe, (full, lp, sp1, grp, suf, rp, offset, str) => {
+      const before = str.slice(Math.max(0, offset - 6), offset);
+      if (/(?:吸收|分布|代谢|排泄|维生素|甲型|乙型|丙型|丁型|戊型|甲肝|乙肝|丙肝|血型|链球菌|免疫球蛋白|受体|细胞|亚基|因子|蛋白|通道|基团|环|链|构型|立体|型|级|类|组|群|期|波|带|区|度|点|线|段|法|素|酸|酶|[A-Za-z0-9])$/.test(before)) {
+        return full;
+      }
+      if (/^[A-E]$/.test(grp) && !suf) {
+        if (!/(?:答案|选项|正确|错误|标准|本题|排除|选|对应)/.test(str.slice(Math.max(0, offset - 18), offset))) {
+          return full;
+        }
+      }
+      return lp + sp1 + mapGroup(grp) + suf + rp;
+    });
+
+    // 5. 逐项释义句首/分句首：。A为...、，B为...、；E仅指...
+    const clauseRe = /(^|[。；！？，,\n]\s*)([A-E](?:(?:\s*[、/]\s*|\s*[和与及]\s*)[A-E])*)(\s*(?:为|是|指|系|属|见于|用于|仅指|仅涉及|片面|主要涉及|主要反映|代表|表示|可致|可引起|又称|即(?![使将])))/g;
+    out = out.replace(clauseRe, (full, pre, grp, verb, offset, str) => {
+      const after = str.slice(offset + full.length, offset + full.length + 8);
+      if (/^(?:型|群|类|级|组|细胞|受体|病毒|抗原|抗体|蛋白|维生素|血型)/.test(after)) return full;
+      return pre + mapGroup(grp) + verb;
+    });
+
+    return out.replace(/\uE000/g, "");
+  }
+
+  function formatSummaryOptions(qState, keySet) {
+    if (!qState) return "";
+    if (Array.isArray(qState.renderedOptions) && qState.renderedOptions.length > 0) {
+      return qState.renderedOptions
+        .filter((o) => keySet.has(o.origKey))
+        .map((o) => o.displayKey + ". " + o.text)
+        .join("；");
+    }
+    const q = qState.item || {};
+    return (q.options || [])
+      .filter((o) => keySet.has(o.key))
+      .map((o) => o.key + ". " + o.text)
+      .join("；");
+  }
+
+  function syncV2ExplanationExtras(qState, keyMap, anyRemapped) {
+    const noticeEl = document.getElementById("quizShuffleNotice");
+    if (noticeEl) {
+      if (keyMap) {
+        noticeEl.textContent = anyRemapped
+          ? "本轮选项已乱序，解析中的选项字母已自动同步对齐为本轮顺序（各选项右侧另标有原卷序号供对照）。"
+          : "本轮选项已乱序（各选项右侧标有原卷序号供对照）。";
+        noticeEl.classList.remove("hidden");
+      } else {
+        noticeEl.classList.add("hidden");
+      }
+    }
+    const issueBtn = document.getElementById("btnReportQuestionIssue");
+    if (issueBtn && qState && qState.item) {
+      issueBtn.onclick = () => copyQuestionIssue(qState.item);
+    }
+  }
+
+  function copyQuestionIssue(q) {
+    if (!q) return;
+    const stemShort = String(q.stem || q.front || "").replace(/\s+/g, " ").slice(0, 26);
+    const payload = "【" + V2_SUBJECT_NAME + "｜题号 " + q.id + "】" + stemShort + "... 纠错反馈：";
+    const wx = "k15779829635";
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(payload)
+        .then(() => showToast("已复制题号信息，请发送至微信 " + wx + " 反馈，我们会核查修正"))
+        .catch(() => showToast("题号 " + q.id + "，可加微信 " + wx + " 反馈瑕疵"));
+    } else {
+      showToast("题号 " + q.id + "，可加微信 " + wx + " 反馈瑕疵");
+    }
+  }
+
   function isInstantJudgeEnabled() {
     try { return localStorage.getItem(INSTANT_JUDGE_KEY) === "1"; } catch (_) { return false; }
   }
@@ -286,10 +424,31 @@
     try { localStorage.setItem(INSTANT_JUDGE_KEY, flag ? "1" : "0"); } catch (_) {}
   }
 
+  function clearV2Focus() {
+    try {
+      if (document.activeElement && typeof document.activeElement.blur === "function" && document.activeElement !== document.body) {
+        document.activeElement.blur();
+      }
+    } catch (_) {}
+  }
+
+  function syncV2ImmersiveState() {
+    const arena = document.getElementById("quizArena");
+    const quizView = document.getElementById("view-quiz");
+    const active = Boolean(
+      arena &&
+      quizView &&
+      quizView.classList.contains("active") &&
+      !arena.classList.contains("hidden")
+    );
+    document.body.classList.toggle("is-quizzing", active);
+  }
+
   function triggerV2CardEnterIfChanged(qId) {
     const curKey = (quizSession ? quizSession.index : -1) + ":" + String(qId || "");
     if (curKey === _v2LastRenderedKey) return;
     _v2LastRenderedKey = curKey;
+    clearV2Focus();
     const qc = document.getElementById("questionCard");
     if (qc) {
       qc.classList.remove("v2-card-enter");
@@ -316,6 +475,7 @@
   }
 
   function syncV2QuizUi(qState, total, isExam) {
+    syncV2ImmersiveState();
     const expNextBtn = document.getElementById("btnExpNextQuestion");
     const expPrevBtn = document.getElementById("btnExpPrevQuestion");
     if (expNextBtn) {
@@ -409,12 +569,375 @@
   }
 
   function scrollQuizArenaTop() {
+    clearV2Focus();
     const arena = document.getElementById("quizArena");
     if (arena && typeof arena.scrollIntoView === "function") {
       arena.scrollIntoView({ behavior: "smooth", block: "start" });
     } else {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
+  }
+
+  function syncV2DemoLabels() {
+    if (!BASE_BANK || !BASE_BANK.isDemo) return;
+    const gateCfg = window.__KAING_GATE_CONFIG || {};
+    const fullC = (gateCfg.fullStats && gateCfg.fullStats.contrastCards) || 0;
+    const demoC = Array.isArray(BASE_BANK.contrastCards) ? BASE_BANK.contrastCards.length : 0;
+    const metaContrast = document.getElementById("metaContrastCount");
+    if (metaContrast && demoC > 0) {
+      metaContrast.textContent = fullC > demoC
+        ? "试刷开放 " + demoC + " 组（完整版 " + fullC + " 组）"
+        : demoC + " 组易混对比";
+    }
+    const setupSub = document.querySelector("#quizSetupPanel .section-head .muted");
+    const fullItems = (gateCfg.fullStats && gateCfg.fullStats.choice) || 0;
+    const demoItems = Array.isArray(BASE_BANK.items) ? BASE_BANK.items.filter((i) => i.kind !== "flashcard").length : 0;
+    if (setupSub && fullItems > demoItems) {
+      setupSub.textContent = "当前为精选试刷模式（开放 " + demoItems + " 题 / 完整版 " + fullItems + " 题），激活解锁后立即全库畅刷";
+    }
+  }
+
+  function showUndoToast(message, onUndo) {
+    const el = document.getElementById("toast");
+    if (!el) return;
+    clearTimeout(_v2UndoToastTimer);
+    el.innerHTML = '<span>' + escapeHtml(message) + '</span><button type="button" class="toast-undo-btn" id="btnToastUndo">撤销</button>';
+    el.classList.remove("hidden");
+    const undoBtn = el.querySelector("#btnToastUndo");
+    if (undoBtn) {
+      undoBtn.addEventListener("click", () => {
+        clearTimeout(_v2UndoToastTimer);
+        el.classList.add("hidden");
+        if (typeof onUndo === "function") onUndo();
+      });
+    }
+    _v2UndoToastTimer = setTimeout(() => {
+      el.classList.add("hidden");
+    }, 5200);
+  }
+
+  function updateV2BankPaginationState(sig) {
+    if (sig !== _v2BankFilterSig) {
+      _v2BankFilterSig = sig;
+      _v2BankLimit = V2_BANK_PAGE_SIZE;
+    }
+  }
+
+  function appendV2BankFooter(wrap, shownCount, totalCount) {
+    if (!wrap) return;
+    if (shownCount < totalCount) {
+      const remain = totalCount - shownCount;
+      const moreDiv = document.createElement("div");
+      moreDiv.className = "bank-load-more";
+      moreDiv.innerHTML =
+        '<span class="bank-load-more-meta">已流畅加载前 <strong>' + shownCount + '</strong> / ' + totalCount + ' 题（剩余 ' + remain + ' 题）</span>' +
+        '<div class="bank-load-more-actions">' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btnBankLoadMore">加载更多 (+' + Math.min(V2_BANK_PAGE_SIZE, remain) + ')</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" id="btnBankLoadAll">显示全部</button>' +
+        '</div>';
+      wrap.appendChild(moreDiv);
+      moreDiv.querySelector("#btnBankLoadMore").addEventListener("click", () => {
+        _v2BankLimit += V2_BANK_PAGE_SIZE;
+        renderBankList();
+      });
+      moreDiv.querySelector("#btnBankLoadAll").addEventListener("click", () => {
+        _v2BankLimit = totalCount + 10;
+        renderBankList();
+      });
+    }
+
+    const hiddenCnt = Array.isArray(state.deletedIds) ? state.deletedIds.length : 0;
+    if (hiddenCnt > 0) {
+      const hidDiv = document.createElement("div");
+      hidDiv.className = "bank-hidden-bar";
+      hidDiv.innerHTML =
+        '<span>当前已隐藏 <strong>' + hiddenCnt + '</strong> 道原库题目（不会在自测与列表中出现）</span>' +
+        '<button type="button" class="btn btn-outline btn-sm" id="btnRestoreHiddenItems">恢复全部已隐藏题目</button>';
+      wrap.appendChild(hidDiv);
+      hidDiv.querySelector("#btnRestoreHiddenItems").addEventListener("click", () => {
+        state.deletedIds = [];
+        saveState();
+        renderBankList();
+        renderDashboard();
+        showToast("已恢复全部 " + hiddenCnt + " 道被隐藏的题目");
+      });
+    }
+  }
+
+  function handleV2HideOrDeleteItem(id, item) {
+    const isCustom = Array.isArray(state.customItems) && state.customItems.some((c) => c.id === id);
+    const backupCustom = isCustom ? state.customItems.find((c) => c.id === id) : null;
+    const prevDeleted = (state.deletedIds || []).slice();
+
+    if (isCustom) {
+      state.customItems = state.customItems.filter((c) => c.id !== id);
+    } else {
+      state.deletedIds = Array.from(new Set([...(state.deletedIds || []), id]));
+    }
+    saveState();
+    renderBankList();
+    renderDashboard();
+
+    showUndoToast(isCustom ? "已移除自录题目" : "已隐藏该题（可随时在底部恢复）", () => {
+      if (backupCustom) {
+        state.customItems.unshift(backupCustom);
+      } else {
+        state.deletedIds = prevDeleted;
+      }
+      saveState();
+      renderBankList();
+      renderDashboard();
+      showToast("已撤销，题目已恢复");
+    });
+  }
+
+  // ==================== 云同步 v2.2 增强（大小写自动兼容 + 新空间确认 + 全七科共享） ====================
+  function normalizeCloudKey(raw) {
+    return String(raw || "").replace(/\s+/g, "").toLowerCase();
+  }
+
+  function computeCloudSpaceBadge(normKey) {
+    const s = String(normKey || "");
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return ((h >>> 0).toString(36).toUpperCase().padStart(4, "0")).slice(-4);
+  }
+
+  function readSharedCloudConfig() {
+    try {
+      const raw = localStorage.getItem(SHARED_CLOUD_KEY_STORAGE);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (obj && obj.key) return obj;
+    } catch (_) {}
+    return null;
+  }
+
+  function writeSharedCloudConfig(normKey, auto) {
+    try {
+      if (!normKey) {
+        localStorage.removeItem(SHARED_CLOUD_KEY_STORAGE);
+        return;
+      }
+      localStorage.setItem(
+        SHARED_CLOUD_KEY_STORAGE,
+        JSON.stringify({
+          key: normKey,
+          auto: Boolean(auto),
+          badge: computeCloudSpaceBadge(normKey),
+          updatedAt: Date.now()
+        })
+      );
+    } catch (_) {}
+  }
+
+  function recordSharedCloudMeta(normKey, progCount, favCount, ts) {
+    try {
+      const raw = localStorage.getItem(SHARED_CLOUD_META_STORAGE);
+      const meta = raw ? JSON.parse(raw) : { subjects: {} };
+      if (!meta.subjects || typeof meta.subjects !== "object") meta.subjects = {};
+      meta.badge = computeCloudSpaceBadge(normKey);
+      meta.updatedAt = ts || Date.now();
+      meta.subjects[V2_SUBJECT_ID] = {
+        count: progCount,
+        favCount,
+        lastSyncAt: ts || Date.now()
+      };
+      localStorage.setItem(SHARED_CLOUD_META_STORAGE, JSON.stringify(meta));
+    } catch (_) {}
+  }
+
+  async function probeCloudSpace(nsKey) {
+    if (!CLOUD_SYNC_ENDPOINT) return { ok: false, found: false };
+    try {
+      const url = CLOUD_SYNC_ENDPOINT + "?key=" + encodeURIComponent(nsKey);
+      const resp = await fetch(url, { method: "GET", cache: "no-store" });
+      const res = await resp.json();
+      if (!resp.ok || !res.ok) return { ok: false, found: false, error: (res && res.error) || ("HTTP " + resp.status) };
+      if (!res.found || !res.data) return { ok: true, found: false, count: 0, updatedAt: 0, data: null };
+      const cnt = res.data.progress ? Object.keys(res.data.progress).length : 0;
+      return { ok: true, found: true, count: cnt, updatedAt: Number(res.data.updatedAt || 0), data: res.data };
+    } catch (err) {
+      return { ok: false, found: false, error: (err && err.message) || "网络异常" };
+    }
+  }
+
+  function hydrateSharedCloudKeyOnBoot() {
+    if (!CLOUD_SYNC_ENDPOINT) return;
+    // 规范化本科历史残留口令（含前后空格或大写）
+    if (state.cloudSync && state.cloudSync.key) {
+      const norm = normalizeCloudKey(state.cloudSync.key);
+      if (norm && norm !== state.cloudSync.key) {
+        state.cloudSync.key = norm;
+        saveState({ skipCloud: true });
+      }
+      if (!readSharedCloudConfig() && norm) {
+        writeSharedCloudConfig(norm, state.cloudSync.auto !== false);
+      }
+      return;
+    }
+    // 跨 7 科共享：任意一科已开启云同步，切换其他科自动衔接同口令（命名空间自动隔离）
+    const shared = readSharedCloudConfig();
+    if (shared && shared.key) {
+      const norm = normalizeCloudKey(shared.key);
+      if (norm.length >= 4) {
+        state.cloudSync = {
+          key: norm,
+          auto: shared.auto !== false,
+          lastSyncAt: null
+        };
+        saveState({ skipCloud: true });
+        syncV2DemoLabels();
+    hydrateSharedCloudKeyOnBoot();
+    updateCloudIndicator();
+    if (typeof window.__KAING_FINISH_HYDRATING === "function") window.__KAING_FINISH_HYDRATING();
+      }
+    }
+  }
+
+  function hideCloudInlineConfirms() {
+    const newBox = document.getElementById("cloudNewSpaceConfirm");
+    const discBox = document.getElementById("cloudDisconnectConfirm");
+    if (newBox) newBox.classList.add("hidden");
+    if (discBox) discBox.classList.add("hidden");
+    _v2PendingNewCloudKey = null;
+  }
+
+  async function handleV2CloudSaveClick() {
+    if (!CLOUD_SYNC_ENDPOINT) {
+      showToast("当前版本请使用「离线同步码」或总门户纯进度备份迁移学习进度");
+      return;
+    }
+    hideCloudInlineConfirms();
+    const input = document.getElementById("cloudPassphraseInput");
+    const autoToggle = document.getElementById("cloudAutoSyncToggle");
+    const rawVal = String(input.value || "").trim();
+    const normKey = normalizeCloudKey(rawVal);
+    const auto = Boolean(autoToggle && autoToggle.checked);
+
+    if (normKey.length < 4 || normKey.length > 50) {
+      showToast("请输入 4~50 位的专属同步口令（自动忽略空格，不区分大小写）");
+      return;
+    }
+
+    const badge = computeCloudSpaceBadge(normKey);
+    const box = document.getElementById("cloudSyncStatusBox");
+    const btn = document.getElementById("btnCloudSyncNow");
+    if (btn) { btn.disabled = true; btn.textContent = "正在探测云端空间..."; }
+    if (box) { box.classList.remove("ok", "err"); box.textContent = "正在校验云端空间（校验码 #" + badge + "）..."; }
+
+    try {
+      const probe = await probeCloudSpace(V2_CLOUD_NS + normKey);
+      if (!probe.ok) {
+        if (box) { box.classList.add("err"); box.textContent = "连接云端失败：" + (probe.error || "请检查网络"); }
+        showToast("无法连接云同步服务，请稍后重试");
+        return;
+      }
+
+      if (probe.found) {
+        const prevLocal = Object.keys(state.progress || {}).length;
+        state.cloudSync = { ...(state.cloudSync || {}), key: normKey, auto };
+        writeSharedCloudConfig(normKey, auto);
+        saveState({ skipCloud: true });
+        input.value = normKey;
+        const ok = await syncWithCloud({ silent: true, passphraseOverride: normKey });
+        if (ok) {
+          const afterCount = Object.keys(state.progress || {}).length;
+          recordSharedCloudMeta(normKey, afterCount, getStarredCount(), Date.now());
+          showToast("同步成功（空间 #" + badge + "）：云端 " + probe.count + " 条 + 本地 " + prevLocal + " 条 → 合并 " + afterCount + " 条");
+          closeCloudSyncModal();
+        }
+        return;
+      }
+
+      // 规范小写空间为空时：若原输入含大写，自动探测一次旧大写空间以实现零丢失无缝迁移！
+      if (rawVal !== normKey) {
+        const legacyProbe = await probeCloudSpace(V2_CLOUD_NS + rawVal);
+        if (legacyProbe.ok && legacyProbe.found && legacyProbe.data) {
+          const { pureItems, favMap } = extractFavoritesFromCustomItems(legacyProbe.data.customItems);
+          if (legacyProbe.data.progress && typeof legacyProbe.data.progress === "object") {
+            Object.entries(legacyProbe.data.progress).forEach(([id, inc]) => {
+              const cur = state.progress[id];
+              if (!cur || (inc.lastTestedAt || 0) >= (cur.lastTestedAt || 0)) {
+                state.progress[id] = { ...cur, ...inc };
+              }
+            });
+          }
+          state.favorites = mergeFavoritesMap(state.favorites, favMap);
+          pureItems.forEach((it) => {
+            const i = state.customItems.findIndex((x) => x.id === it.id);
+            if (i >= 0) state.customItems[i] = it;
+            else state.customItems.push(it);
+          });
+          state.deletedIds = Array.from(new Set([...(state.deletedIds || []), ...(legacyProbe.data.deletedIds || [])]));
+          state.cloudSync = { ...(state.cloudSync || {}), key: normKey, auto };
+          writeSharedCloudConfig(normKey, auto);
+          saveState({ skipCloud: true });
+          input.value = normKey;
+          const ok = await syncWithCloud({ silent: true, passphraseOverride: normKey });
+          if (ok) {
+            const afterCount = Object.keys(state.progress || {}).length;
+            recordSharedCloudMeta(normKey, afterCount, getStarredCount(), Date.now());
+            showToast("已自动从旧大小写空间迁移 " + legacyProbe.count + " 条记录至统一空间 #" + badge + "！");
+            closeCloudSyncModal();
+          }
+          return;
+        }
+      }
+
+      // 云端确实无记录 -> 站内二次确认，绝不静默误建空空间
+      _v2PendingNewCloudKey = normKey;
+      _v2PendingCloudAuto = auto;
+      const newBox = document.getElementById("cloudNewSpaceConfirm");
+      const newText = document.getElementById("cloudNewSpaceText");
+      if (newText) {
+        newText.innerHTML =
+          "未在云端找到该口令（空间校验码 <strong>#" + badge + "</strong>）的历史进度。若你要启用全新的同步空间请点确认；如可能输错口令，请点返回核对。";
+      }
+      if (newBox) newBox.classList.remove("hidden");
+      if (box) {
+        box.textContent = "待确认：云端未找到空间 #" + badge + " 的已有记录，请选择创建或返回核对。";
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "保存并立即双向同步"; }
+    }
+  }
+
+  async function confirmCreateNewCloudSpaceV2() {
+    if (!_v2PendingNewCloudKey) return;
+    const normKey = _v2PendingNewCloudKey;
+    const auto = _v2PendingCloudAuto;
+    const badge = computeCloudSpaceBadge(normKey);
+    hideCloudInlineConfirms();
+    const input = document.getElementById("cloudPassphraseInput");
+    if (input) input.value = normKey;
+    state.cloudSync = { ...(state.cloudSync || {}), key: normKey, auto };
+    writeSharedCloudConfig(normKey, auto);
+    saveState({ skipCloud: true });
+    const ok = await syncWithCloud({ silent: true, passphraseOverride: normKey });
+    if (ok) {
+      const afterCount = Object.keys(state.progress || {}).length;
+      recordSharedCloudMeta(normKey, afterCount, getStarredCount(), Date.now());
+      showToast("已创建新同步空间 #" + badge + "（全七科共用），当前已上传 " + afterCount + " 条进度");
+      closeCloudSyncModal();
+    }
+  }
+
+  function disconnectCloudV2(disconnectAll) {
+    hideCloudInlineConfirms();
+    state.cloudSync = { key: "", auto: true, lastSyncAt: null };
+    saveState({ skipCloud: true });
+    if (disconnectAll) {
+      writeSharedCloudConfig("", false);
+      try { localStorage.removeItem(SHARED_CLOUD_META_STORAGE); } catch (_) {}
+    }
+    const input = document.getElementById("cloudPassphraseInput");
+    if (input) input.value = "";
+    updateCloudIndicator();
+    showToast(disconnectAll ? "已断开本机全七科云同步（本地与云端记录均保留）" : "已断开本科云同步（本地与云端记录均保留）");
   }
   // === KAING_UI_V2_HELPER_END ===
 
@@ -481,6 +1004,7 @@
       btn.classList.toggle("active", btn.dataset.view === viewName);
     });
 
+    syncV2ImmersiveState();
     if (viewName === "dashboard") renderDashboard();
     if (viewName === "quiz") updateQuizMatchPreview();
     if (viewName === "flashcards") initFlashcardDeck();
@@ -1063,9 +1587,13 @@
       const elimBtnHtml = qState.submitted
         ? ""
         : `<span class="opt-elim-btn" role="button" title="排除法划线（电脑可右键）" aria-label="排除此选项">${isElim ? "↺" : "⊘"}</span>`;
+      const origKeyTagHtml = (qState.submitted && opt.origKey !== opt.displayKey)
+        ? `<span class="opt-orig-tag" title="原卷选项序号">原${opt.origKey}</span>`
+        : "";
       btn.innerHTML = `
         <span class="opt-letter">${opt.displayKey}</span>
         <span class="opt-text">${escapeHtml(opt.text)}</span>
+        ${origKeyTagHtml}
         ${verdictHtml}
         ${elimBtnHtml}
       `;
@@ -1197,12 +1725,18 @@
       }
     }
 
-    document.getElementById("expAnalysis").textContent = q.analysis || "暂无解析";
+    const _v2KeyMap = buildOptionKeyMap(qState);
+    const _v2RawAnalysis = q.analysis || "暂无解析";
+    const _v2MappedAnalysis = remapOptionLettersInText(_v2RawAnalysis, _v2KeyMap);
+    let _v2AnyRemapped = _v2MappedAnalysis !== _v2RawAnalysis;
+    document.getElementById("expAnalysis").textContent = _v2MappedAnalysis;
 
     const compWrap = document.getElementById("expCompareWrap");
     if (q.comparison) {
       compWrap.classList.remove("hidden");
-      document.getElementById("expComparison").textContent = q.comparison;
+      const _v2MappedComp = remapOptionLettersInText(q.comparison, _v2KeyMap);
+      if (_v2MappedComp !== q.comparison) _v2AnyRemapped = true;
+      document.getElementById("expComparison").textContent = _v2MappedComp;
     } else {
       compWrap.classList.add("hidden");
     }
@@ -1240,6 +1774,7 @@
       const latest = getProgress(q.id);
       updateItemNote(q.id, noteInput.value, latest.mistakeTags);
     };
+    syncV2ExplanationExtras(qState, _v2KeyMap, _v2AnyRemapped);
     syncV2NoteCollapse(qState, prog);
   }
 
@@ -1269,6 +1804,7 @@
 
   function showQuizSummary() {
     stopExamTimer();
+    syncV2ImmersiveState();
     const qs = quizSession.questions;
     const total = qs.length;
     const answered = qs.filter((q) => q.submitted);
@@ -1322,10 +1858,7 @@
       .map((qState, idx) => {
         const q = qState.item;
         const ansSet = new Set(q.answer || []);
-        const ansTexts = q.options
-          .filter((o) => ansSet.has(o.key))
-          .map((o) => `${o.key}. ${o.text}`)
-          .join("；");
+        const ansTexts = formatSummaryOptions(qState, ansSet);
         const starred = isStarred(q.id);
         return `
           <div class="review-row ${qState.isCorrect ? "right" : "wrong"}">
@@ -1340,6 +1873,7 @@
               </button>
             </div>
             <div style="font-weight:600;margin-bottom:4px">${idx + 1}. ${escapeHtml(q.stem)}</div>
+            ${!qState.isCorrect ? `<div class="small" style="color:var(--red);margin-bottom:2px">你的作答：${escapeHtml(formatSummaryOptions(qState, new Set(qState.selectedOrigKeys || [])) || "未作答")}</div>` : ""}
             <div class="small muted">正确答案：${escapeHtml(ansTexts)}</div>
           </div>
         `;
@@ -1361,6 +1895,7 @@
     stopExamTimer();
     quizSession = null;
     document.getElementById("quizArena").classList.add("hidden");
+    syncV2ImmersiveState();
     document.getElementById("quizSummary").classList.add("hidden");
     document.getElementById("quizSetupPanel").classList.remove("hidden");
     updateQuizMatchPreview();
@@ -1913,7 +2448,10 @@
       return;
     }
 
-    wrap.innerHTML = entries
+    updateV2BankPaginationState([rawKeyword, chapter, typeof subtype !== "undefined" ? subtype : "", typeof kind !== "undefined" ? kind : "", status].join("|"));
+    const _v2TotalEntries = entries.length;
+    const _v2ShownEntries = entries.slice(0, _v2BankLimit);
+    wrap.innerHTML = _v2ShownEntries
       .map(({ item, snippet, terms }) => {
         const p = getProgress(item.id);
         const isChoice = item.kind === "choice";
@@ -1968,7 +2506,7 @@
                 </button>
                 <button class="btn btn-ghost btn-sm" data-act="toggle">${bankExpandAll ? "收起解析" : "展开解析"}</button>
                 <button class="btn btn-ghost btn-sm" data-act="edit">编辑</button>
-                <button class="btn btn-danger-ghost btn-sm" data-act="delete">删除</button>
+                <button class="btn btn-ghost btn-sm" data-act="delete" title="隐藏或移除此题（可撤销恢复）">${state.customItems.some((c) => c.id === item.id) ? "删除" : "隐藏"}</button>
               </div>
             </div>
             <h4 class="bank-item-title">${highlightNegationInHtml(titleHtml)}</h4>
@@ -1998,15 +2536,7 @@
         e.target.textContent = hidden ? "展开解析" : "收起解析";
       });
       cardEl.querySelector('[data-act="edit"]').addEventListener("click", () => openEditorModal(item));
-      cardEl.querySelector('[data-act="delete"]').addEventListener("click", () => {
-        if (!confirm("确定从错题集中移除这条题目吗？")) return;
-        state.deletedIds = Array.from(new Set([...state.deletedIds, id]));
-        state.customItems = state.customItems.filter((c) => c.id !== id);
-        saveState();
-        renderBankList();
-        renderDashboard();
-        showToast("已删除该题目");
-      });
+      cardEl.querySelector('[data-act="delete"]').addEventListener("click", () => handleV2HideOrDeleteItem(id, item));
       cardEl.querySelectorAll("[data-tag-search]").forEach((tagBtn) => {
         tagBtn.addEventListener("click", () => {
           const searchInput = document.getElementById("bankSearch");
@@ -2016,6 +2546,7 @@
         });
       });
     });
+    appendV2BankFooter(wrap, _v2ShownEntries.length, _v2TotalEntries);
   }
 
   // ==================== 弹窗：新增与编辑 ====================
@@ -2211,7 +2742,8 @@
         const count = Object.keys(state.progress || {}).length;
         const favCount = getStarredCount();
         const t = state.cloudSync.lastSyncAt ? ` · 上次同步 ${formatTimeHHMM(state.cloudSync.lastSyncAt)}` : "";
-        box.textContent = detailMsg || `云同步已开启（${state.cloudSync.auto ? "自动同步中" : "手动模式"}）· 已跟踪 ${count} 条进度 · 收藏 ${favCount} 题${t}`;
+        const _spBadge = computeCloudSpaceBadge(normalizeCloudKey(state.cloudSync.key));
+        box.textContent = detailMsg || `云同步已开启（空间 #${_spBadge} · ${state.cloudSync.auto ? "全七科自动同步" : "手动模式"}）· 已跟踪 ${count} 条进度 · 收藏 ${favCount} 题${t}`;
       }
     }
   }
@@ -2256,7 +2788,7 @@
       if (!silent) showToast("当前版本请使用「离线同步码」跨设备迁移学习进度");
       return false;
     }
-    const key = String(passphraseOverride !== null ? passphraseOverride : (state.cloudSync && state.cloudSync.key) || "").trim();
+    const key = normalizeCloudKey(passphraseOverride !== null ? passphraseOverride : (state.cloudSync && state.cloudSync.key) || "");
     if (!key) return false;
     if (key.length < 4 || key.length > 64) {
       if (!silent) showToast("同步口令长度需为 4~64 个字符");
@@ -2303,6 +2835,8 @@
         lastSyncAt: Date.now()
       };
       saveState({ skipCloud: true });
+      writeSharedCloudConfig(key, state.cloudSync.auto);
+      recordSharedCloudMeta(key, Object.keys(state.progress || {}).length, getStarredCount(), state.cloudSync.lastSyncAt);
 
       populateChapterSelects();
       renderDashboard();
@@ -2337,6 +2871,7 @@
     document.getElementById("btnTogglePassVis").textContent = "显示";
     autoToggle.checked = state.cloudSync ? Boolean(state.cloudSync.auto) : true;
     updateCloudIndicator();
+    hideCloudInlineConfirms();
     document.getElementById("cloudSyncModal").classList.remove("hidden");
   }
 
@@ -2772,26 +3307,23 @@
       input.type = show ? "text" : "password";
       e.target.textContent = show ? "隐藏" : "显示";
     });
-    document.getElementById("btnCloudSyncNow").addEventListener("click", async () => {
-      const key = document.getElementById("cloudPassphraseInput").value.trim();
-      const auto = document.getElementById("cloudAutoSyncToggle").checked;
-      if (key.length < 4 || key.length > 64) {
-        showToast("请输入 4~64 位的专属同步口令");
-        return;
-      }
-      state.cloudSync = { ...(state.cloudSync || {}), key, auto };
-      saveState({ skipCloud: true });
-      const ok = await syncWithCloud({ silent: false, passphraseOverride: key });
-      if (ok) closeCloudSyncModal();
-    });
+    document.getElementById("btnCloudSyncNow").addEventListener("click", handleV2CloudSaveClick);
     document.getElementById("btnDisconnectCloud").addEventListener("click", () => {
-      if (!confirm("退出云同步后将切回纯本地模式（本机已有进度和云端备份均不会被删除），确定吗？")) return;
-      state.cloudSync = { key: "", auto: true, lastSyncAt: null };
-      saveState({ skipCloud: true });
-      document.getElementById("cloudPassphraseInput").value = "";
-      updateCloudIndicator();
-      showToast("已退出云同步，当前为纯本地模式");
+      const box = document.getElementById("cloudDisconnectConfirm");
+      const newBox = document.getElementById("cloudNewSpaceConfirm");
+      if (newBox) newBox.classList.add("hidden");
+      if (box) box.classList.toggle("hidden");
     });
+    const _btnCancelNew = document.getElementById("btnCancelNewCloudSpace");
+    if (_btnCancelNew) _btnCancelNew.addEventListener("click", hideCloudInlineConfirms);
+    const _btnConfirmNew = document.getElementById("btnConfirmNewCloudSpace");
+    if (_btnConfirmNew) _btnConfirmNew.addEventListener("click", confirmCreateNewCloudSpaceV2);
+    const _btnCancelDisc = document.getElementById("btnCancelDisconnectCloud");
+    if (_btnCancelDisc) _btnCancelDisc.addEventListener("click", hideCloudInlineConfirms);
+    const _btnDiscOne = document.getElementById("btnConfirmDisconnectOne");
+    if (_btnDiscOne) _btnDiscOne.addEventListener("click", () => disconnectCloudV2(false));
+    const _btnDiscAll = document.getElementById("btnConfirmDisconnectAll");
+    if (_btnDiscAll) _btnDiscAll.addEventListener("click", () => disconnectCloudV2(true));
 
     document.getElementById("btnCopySyncCode").addEventListener("click", () => openSyncModal("export"));
     document.getElementById("btnPasteSyncCode").addEventListener("click", () => openSyncModal("import"));

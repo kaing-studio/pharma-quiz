@@ -14,6 +14,21 @@
   const IDB_NAME = "kaing_vault_cache_v1";
   const IDB_STORE = "vaults";
 
+  // 题库尚未完成载入与首屏渲染前挂骨架态，消灭 "--" 与 "0" 闪烁并防止误触开始按钮
+  try {
+    document.documentElement.classList.add("kaing-hydrating");
+  } catch (_) {}
+  let hydratingDone = false;
+  function finishHydrating() {
+    if (hydratingDone) return;
+    hydratingDone = true;
+    try {
+      document.documentElement.classList.remove("kaing-hydrating");
+    } catch (_) {}
+  }
+  window.__KAING_FINISH_HYDRATING = finishHydrating;
+  setTimeout(finishHydrating, 3800);
+
   window.__KAING_IS_OWNER = false;
   window.__KAING_OWNER_SYNC_ENDPOINT = "";
   window.__KAING_LICENSE_STATE = {
@@ -587,6 +602,8 @@
       (cachedVault && cachedVault.contactTip) ||
       CFG.contactTip ||
       `如需获取全 ${totalN} 科打包通票或单科激活码，请联系作者获取。`;
+    const wxMatch = String(contactTip).match(/VX[:：]\s*([A-Za-z0-9_-]+)/i);
+    const wechatId = wxMatch ? wxMatch[1] : "k15779829635";
 
     backdrop.innerHTML = `
       <div class="modal-card gate-modal-card">
@@ -594,17 +611,46 @@
           <h3 id="gateModalTitle">解锁完整题库</h3>
           <button type="button" class="btn btn-ghost btn-icon" id="gateBtnCloseModal" aria-label="关闭">✕</button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body" id="gateFormBody">
           <div class="gate-status-card hidden" id="gateCurrentStatusCard"></div>
           <p class="muted small" id="gateModalIntro" style="margin:0">
             输入激活码即可立即解锁<strong>${escapeHtml(CFG.subjectName || "本科目")}</strong>完整版（${escapeHtml(fullText)}），已做的试刷进度自动保留。<strong>全 ${totalN} 科通票只需输入一次，切到其他 ${otherN} 科自动免密全解。</strong>
           </p>
           <label class="field">
-            <span id="gateInputLabel">请输入激活码</span>
-            <input type="text" class="gate-code-input" id="gateCodeInput" placeholder="例如：ALL-XXXX-XXXX" autocomplete="off" spellcheck="false" />
+            <span id="gateInputLabel">请输入激活码（默认遮罩防旁人偷看）</span>
+            <div class="gate-code-row">
+              <input type="password" class="gate-code-input" id="gateCodeInput" placeholder="例如：ALL-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              <button type="button" class="btn btn-outline btn-sm gate-toggle-vis" id="gateBtnToggleVis" aria-label="显示或隐藏激活码">显示</button>
+            </div>
           </label>
           <div class="gate-msg-box hidden" id="gateModalMsg"></div>
-          <p class="gate-contact-tip" id="gateContactTip">${escapeHtml(contactTip)}</p>
+
+          <div class="gate-logout-confirm hidden" id="gateLogoutConfirmBox">
+            <div class="gate-logout-title">确认退出本机授权？</div>
+            <ul class="gate-rules-list">
+              <li>仅移除当前浏览器的授权，退出后回到免费精选试刷版；</li>
+              <li>你的<strong>做题进度、薄弱标记、收藏与笔记全部保留</strong>，不会被删除；</li>
+              <li>原激活码不会作废，之后随时可重新输入恢复完整版。</li>
+            </ul>
+            <div class="gate-logout-actions">
+              <button type="button" class="btn btn-ghost btn-sm" id="gateBtnCancelLogout">先不退出</button>
+              <button type="button" class="btn btn-danger-solid btn-sm" id="gateBtnConfirmLogout">确认退出本机授权</button>
+            </div>
+          </div>
+
+          <div class="gate-rules-box" id="gateRulesBox">
+            <div class="gate-rules-head">授权说明、恢复与防泄露规则</div>
+            <ul class="gate-rules-list">
+              <li><strong>单科 / 全科通票</strong>：单科版解锁本科目；全 ${totalN} 科通票同站输入一次全科通用（当前价格与咨询请加微信了解）。</li>
+              <li><strong>换设备与清缓存</strong>：重新输入原激活码即可恢复完整题库；学习进度存于本机，可在总门户「本机管理」一键导出/导入备份。</li>
+              <li><strong>防泄露溯源</strong>：授权页面带防泄露溯源标识，仅限本人备考使用，严禁批量截图、外借或转售，违规激活码将被停用。</li>
+            </ul>
+            <div class="gate-contact-bar">
+              <span class="gate-contact-text" id="gateContactTip">获取通票 / 单科码：<strong>VX: ${escapeHtml(wechatId)}</strong>（备注「错题集」）</span>
+              <button type="button" class="btn btn-outline btn-sm" id="gateBtnCopyWx">复制微信号</button>
+            </div>
+          </div>
+
           <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
             <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="gateBtnLogout">退出本机授权</button>
             <div style="display:flex; gap:8px; margin-left:auto;">
@@ -613,15 +659,32 @@
             </div>
           </div>
         </div>
+
+        <div class="modal-body gate-success-view hidden" id="gateSuccessView">
+          <div class="gate-success-badge">✓ 激活成功</div>
+          <h4 class="gate-success-title" id="gateSuccessTitle">已解锁完整题库</h4>
+          <div class="gate-status-card" id="gateSuccessMeta"></div>
+          <p class="muted small" style="margin:0">
+            授权已安全保存在本机浏览器，原有试刷记录与收藏均完整保留。点击下方按钮立即载入完整题库。
+          </p>
+          <div class="modal-footer" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" id="gateBtnEnterFull" style="width:100%;">立即进入完整题库 →</button>
+          </div>
+        </div>
       </div>
     `;
     document.body.appendChild(backdrop);
 
     let activeModalCancel = null;
+    let pendingReloadOnClose = false;
     const close = () => {
       if (activeModalCancel) {
         activeModalCancel.abort();
         activeModalCancel = null;
+      }
+      if (pendingReloadOnClose) {
+        window.location.reload();
+        return;
       }
       backdrop.classList.add("hidden");
     };
@@ -635,8 +698,44 @@
     });
 
     const inputEl = backdrop.querySelector("#gateCodeInput");
+    const visBtn = backdrop.querySelector("#gateBtnToggleVis");
     const submitBtn = backdrop.querySelector("#gateBtnSubmit");
     const msgEl = backdrop.querySelector("#gateModalMsg");
+    const formBody = backdrop.querySelector("#gateFormBody");
+    const successView = backdrop.querySelector("#gateSuccessView");
+    const successTitle = backdrop.querySelector("#gateSuccessTitle");
+    const successMeta = backdrop.querySelector("#gateSuccessMeta");
+    const enterFullBtn = backdrop.querySelector("#gateBtnEnterFull");
+    const logoutBtn = backdrop.querySelector("#gateBtnLogout");
+    const logoutConfirmBox = backdrop.querySelector("#gateLogoutConfirmBox");
+    const cancelLogoutBtn = backdrop.querySelector("#gateBtnCancelLogout");
+    const confirmLogoutBtn = backdrop.querySelector("#gateBtnConfirmLogout");
+    const copyWxBtn = backdrop.querySelector("#gateBtnCopyWx");
+
+    visBtn.addEventListener("click", () => {
+      const isPwd = inputEl.type === "password";
+      inputEl.type = isPwd ? "text" : "password";
+      visBtn.textContent = isPwd ? "隐藏" : "显示";
+      inputEl.focus();
+    });
+
+    copyWxBtn.addEventListener("click", () => {
+      const done = () => {
+        copyWxBtn.textContent = "已复制 ✓";
+        setTimeout(() => { copyWxBtn.textContent = "复制微信号"; }, 1800);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(wechatId).then(done).catch(() => {
+          copyWxBtn.textContent = wechatId;
+        });
+      } else {
+        copyWxBtn.textContent = wechatId;
+      }
+    });
+
+    enterFullBtn.addEventListener("click", () => {
+      window.location.reload();
+    });
 
     const showMsg = (text, type = "") => {
       msgEl.textContent = text;
@@ -686,11 +785,28 @@
         }
 
         saveVerifiedCode(res.code, res.envelope);
-        await idbPutVault(CFG.subjectId, CFG.vaultRev, vault);
-        showMsg(`验证成功！已解锁【${res.envelope.label}】，即将进入完整题库...`, "is-ok");
-        setTimeout(() => {
-          window.location.reload();
-        }, 200);
+        await idbPutVault(CFG.subjectId, (vault && vault.rev) || CFG.vaultRev, vault);
+
+        const env = res.envelope || {};
+        const isAllScope = env.owner || env.tier === "vip" || env.tier === "bundle" || (Array.isArray(env.scopes) && env.scopes.includes("ALL"));
+        const scopeDesc = isAllScope
+          ? `全部 ${totalN} 科（切科自动免密全解）`
+          : `${CFG.subjectName || "当前科目"}（${fullText}）`;
+        const todayStr = new Date().toISOString().slice(0, 10);
+
+        pendingReloadOnClose = true;
+        backdrop.querySelector("#gateModalTitle").textContent = "授权激活确认";
+        successTitle.textContent = `已解锁【${env.label || "完整版"}】`;
+        successMeta.innerHTML = `
+          <div class="gate-status-row"><span class="gate-status-label">授权类型</span><span class="gate-status-val">${escapeHtml(env.label || "已授权版")}</span></div>
+          <div class="gate-status-row"><span class="gate-status-label">覆盖范围</span><span class="gate-status-val">${escapeHtml(scopeDesc)}</span></div>
+          <div class="gate-status-row"><span class="gate-status-label">有效期</span><span class="gate-status-val">${escapeHtml(env.exp || "长期有效")}</span></div>
+          <div class="gate-status-row"><span class="gate-status-label">激活日期</span><span class="gate-status-val">${escapeHtml(todayStr)}</span></div>
+          ${!env.owner && env.tail ? `<div class="gate-status-row"><span class="gate-status-label">防泄露编号</span><span class="gate-status-val">#${escapeHtml(env.tail)}</span></div>` : ""}
+        `;
+        formBody.classList.add("hidden");
+        successView.classList.remove("hidden");
+        setTimeout(() => enterFullBtn.focus(), 60);
       } catch (err) {
         if (err && err.message === "CANCELLED_BY_USER") {
           submitBtn.disabled = false;
@@ -713,13 +829,15 @@
       }
     });
 
-    backdrop.querySelector("#gateBtnLogout").addEventListener("click", () => {
+    logoutBtn.addEventListener("click", () => {
+      logoutConfirmBox.classList.toggle("hidden");
+    });
+    cancelLogoutBtn.addEventListener("click", () => {
+      logoutConfirmBox.classList.add("hidden");
+    });
+    confirmLogoutBtn.addEventListener("click", () => {
       const st = window.__KAING_LICENSE_STATE;
       const isShared = st.owner || st.tier === "vip" || st.tier === "bundle";
-      const tip = isShared
-        ? "退出后将清除本机保存的全科/VIP 授权码并回到试刷模式（你的做题进度与收藏均完整保留），确定吗？"
-        : "退出后将清除本机保存的当前科目激活码并回到试刷模式（你的做题进度与收藏均完整保留），确定吗？";
-      if (!window.confirm(tip)) return;
       clearSavedCode(isShared ? "all" : "current");
       window.location.reload();
     });
@@ -735,30 +853,43 @@
     const introEl = backdrop.querySelector("#gateModalIntro");
     const inputLabel = backdrop.querySelector("#gateInputLabel");
     const inputEl = backdrop.querySelector("#gateCodeInput");
+    const visBtn = backdrop.querySelector("#gateBtnToggleVis");
     const msgEl = backdrop.querySelector("#gateModalMsg");
     const logoutBtn = backdrop.querySelector("#gateBtnLogout");
+    const logoutConfirmBox = backdrop.querySelector("#gateLogoutConfirmBox");
+    const rulesBox = backdrop.querySelector("#gateRulesBox");
     const submitBtn = backdrop.querySelector("#gateBtnSubmit");
+    const formBody = backdrop.querySelector("#gateFormBody");
+    const successView = backdrop.querySelector("#gateSuccessView");
+
+    formBody.classList.remove("hidden");
+    successView.classList.add("hidden");
+    logoutConfirmBox.classList.add("hidden");
 
     submitBtn.disabled = false;
     submitBtn.textContent = st.unlocked ? "更换 / 升级激活码" : "验证并解锁";
     inputEl.value = "";
+    inputEl.type = "password";
+    if (visBtn) visBtn.textContent = "显示";
 
     if (st.unlocked) {
-      titleEl.textContent = st.owner ? "尊享自用版 · 授权管理" : "当前授权信息";
+      titleEl.textContent = st.owner ? "本机授权管理" : "当前授权信息";
       statusCard.classList.remove("hidden");
       statusCard.innerHTML = `
         <div class="gate-status-row"><span class="gate-status-label">授权类型</span><span class="gate-status-val">${escapeHtml(st.label)}</span></div>
-        <div class="gate-status-row"><span class="gate-status-label">授权编号</span><span class="gate-status-val">#${escapeHtml(st.tail)}</span></div>
+        ${!st.owner && st.tail ? `<div class="gate-status-row"><span class="gate-status-label">授权编号</span><span class="gate-status-val">#${escapeHtml(st.tail)}</span></div>` : ""}
         <div class="gate-status-row"><span class="gate-status-label">有效期</span><span class="gate-status-val">${escapeHtml(st.exp || "长期有效")}</span></div>
       `;
       introEl.classList.add("hidden");
+      if (rulesBox) rulesBox.classList.toggle("hidden", Boolean(st.owner));
       inputLabel.textContent = "更换或升级为新的激活码（可选）";
       logoutBtn.classList.remove("hidden");
     } else {
       titleEl.textContent = `解锁${CFG.subjectName || "完整题库"}`;
       statusCard.classList.add("hidden");
       introEl.classList.remove("hidden");
-      inputLabel.textContent = "请输入激活码";
+      if (rulesBox) rulesBox.classList.remove("hidden");
+      inputLabel.textContent = "请输入激活码（默认遮罩防旁人偷看）";
       logoutBtn.classList.add("hidden");
     }
 
@@ -842,11 +973,13 @@
       const footer = document.createElement("footer");
       footer.className = "gate-footer-mark";
       footer.id = "gateFooterMark";
+      const bankUpdated = (window[CFG.bankVar] && window[CFG.bankVar].updatedAt) || "";
+      const verSuffix = bankUpdated ? ` · 题库更新 ${bankUpdated}` : "";
       const leftText = st.owner
-        ? `尊享自用版 · 全科同步已启用 · #${st.tail}`
+        ? `凯境自测台 · 完整版${verSuffix}`
         : st.unlocked
-        ? `已授权 · ${st.label} · 授权编号 #${st.tail}${st.exp ? ` · 有效期至 ${st.exp}` : ""}`
-        : `免费试刷体验版 · 完整题库含 ${formatStatsLine(CFG.fullStats)}`;
+        ? `已授权 · ${st.label} · 授权编号 #${st.tail}${st.exp ? ` · 有效期至 ${st.exp}` : ""}${verSuffix}`
+        : `免费试刷体验版 · 完整题库含 ${formatStatsLine(CFG.fullStats)}${verSuffix}`;
       footer.innerHTML = `
         <span>${escapeHtml(leftText)}</span>
         <button type="button" class="gate-footer-link" id="btnFooterManageLicense">${st.unlocked ? "管理授权" : "输入激活码"}</button>
@@ -940,6 +1073,8 @@
     const s = document.createElement("script");
     s.src = `${CFG.appUrl || "assets/app.js"}?v=${encodeURIComponent(CFG.vaultRev || "1")}`;
     s.async = false;
+    s.onload = () => setTimeout(finishHydrating, 16);
+    s.onerror = () => finishHydrating();
     document.body.appendChild(s);
   }
 
