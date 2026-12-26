@@ -257,7 +257,7 @@
   // === KAING_UI_V2_HELPER_START ===
   const V2_SUBJECT_ID = "pharma";
   const V2_SUBJECT_NAME = "药理学错题集";
-  const V2_SUBJECT_SOURCE = "人卫《药理学学习指导与习题集》考纲 39 章 + 核心药物速记卡";
+  const V2_SUBJECT_SOURCE = "人卫《药理学学习指导与习题集（第5版）》考纲 39 章 + 核心药物速记卡";
   const V2_CLOUD_NS = "";
   const NEG_CUE_RE = /(不包括|不属于|不正确|不恰当|不合适|不符合|不具有|不用于|不产生|不出现|不引起|不能|不可|不得|不会|错误的是|错误的说法|说法错误|叙述错误|描述错误|哪项错误|下列错误|除外|不是)/g;
   const INSTANT_JUDGE_KEY = "kaing_instant_judge_v1";
