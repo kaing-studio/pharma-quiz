@@ -1896,6 +1896,23 @@ textarea {
   min-width: 240px;
 }
 
+.v2-source-strip {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.v2-source-strip strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
 .hero-ring-box {
   display: flex;
   align-items: center;
