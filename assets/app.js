@@ -446,6 +446,8 @@
       !arena.classList.contains("hidden")
     );
     document.body.classList.toggle("is-quizzing", active);
+    document.body.dataset.view = typeof currentView !== "undefined" ? currentView : "dashboard";
+    if (typeof window._v26UpdateFabVis === "function") window._v26UpdateFabVis();
   }
 
   function triggerV2CardEnterIfChanged(qId) {
@@ -2187,29 +2189,6 @@
       <div class="stat-card"><div class="stat-label">本次用时</div><div class="stat-value">${escapeHtml(usedText)}</div></div>
     `;
 
-    const diagEl = document.getElementById("summaryChapterDiag");
-    if (diagEl) {
-      const chStat = new Map();
-      answered.forEach((qState) => {
-        const ch = qState.item.chapter || "未分类";
-        if (!chStat.has(ch)) chStat.set(ch, { total: 0, right: 0 });
-        const s = chStat.get(ch);
-        s.total += 1;
-        if (qState.isCorrect) s.right += 1;
-      });
-      if (chStat.size > 1) {
-        diagEl.classList.remove("hidden");
-        diagEl.innerHTML = "<h4>各专题得分率诊断</h4>" + Array.from(chStat.entries()).map(([ch, s]) => {
-          const p = Math.round((s.right / s.total) * 100);
-          const cls = p >= 85 ? "is-good" : p >= 60 ? "is-mid" : "is-low";
-          return `<div class="diag-row"><span>${escapeHtml(ch)}</span><span class="diag-rate ${cls}">${s.right}/${s.total} (${p}%)</span></div>`;
-        }).join("");
-      } else {
-        diagEl.classList.add("hidden");
-        diagEl.innerHTML = "";
-      }
-    }
-
     const retryBtn = document.getElementById("btnRetryWrong");
     retryBtn.classList.toggle("hidden", wrongList.length === 0);
     retryBtn.onclick = () => startQuizSession(wrongList.map((w) => w.item), { mode: "practice", label: "错题重做" });
@@ -2221,55 +2200,7 @@
       reviewAllBtn.onclick = () => enterSessionReview(firstWrongEntry ? firstWrongEntry.origIdx : 0);
     }
 
-    document.getElementById("summaryReviewList").innerHTML = answeredEntries
-      .map(({ qState, origIdx }, idx) => {
-        const q = qState.item;
-        const ansSet = new Set(q.answer || []);
-        const ansTexts = formatSummaryOptions(qState, ansSet);
-        const myTexts = formatSummaryOptions(qState, new Set(qState.selectedOrigKeys || []));
-        const starred = isStarred(q.id);
-        return `
-          <div class="review-row ${qState.isCorrect ? "right" : "wrong"}">
-            <div class="review-row-head">
-              <div class="bank-item-badges">
-                <span class="pill ${qState.isCorrect ? "badge-green" : "badge-red"}">${qState.isCorrect ? "答对" : "答错"}</span>
-                <span class="pill ${q.subtype === "multiple" ? "pill-multi" : (q.subtype === "case" ? "pill-teal" : "pill-outline")}">${subtypeLabel(q.subtype || "single")}</span>
-                <span class="pill pill-muted">${escapeHtml(q.chapter)}</span>
-                ${q.caution ? `<span class="pill pill-caution">⚠ 原卷瑕疵</span>` : ""}
-              </div>
-              <div class="review-row-actions">
-                <button type="button" class="btn btn-outline btn-sm" data-summary-review="${origIdx}">查看原题 →</button>
-                <button type="button" class="btn btn-outline btn-sm btn-star${starred ? " is-starred" : ""}" data-summary-star="${escapeHtml(q.id)}">
-                  <span class="star-icon" aria-hidden="true">${starred ? "★" : "☆"}</span>
-                  <span class="star-text">${starred ? "已收藏" : "收藏"}</span>
-                </button>
-              </div>
-            </div>
-            <div class="review-row-stem" data-summary-review="${origIdx}" title="点击进入单题回顾卡片">${idx + 1}. ${escapeHtml(q.stem)}</div>
-            ${!qState.isCorrect ? `<div class="small" style="color:var(--red);margin-bottom:2px">你的作答：${escapeHtml(myTexts || "未作答")}</div>` : ""}
-            <div class="small muted">正确答案：${escapeHtml(ansTexts)}</div>
-            ${!qState.isCorrect && q.analysis ? `<div class="small" style="margin-top:5px;color:var(--text-secondary)"><strong>解析：</strong>${escapeHtml(remapOptionLettersInText(q.analysis, buildOptionKeyMap(qState)))}</div>` : ""}
-          </div>
-        `;
-      })
-      .join("");
-
-    document.getElementById("summaryReviewList").querySelectorAll("[data-summary-review]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const targetIdx = parseInt(el.dataset.summaryReview, 10);
-        if (!Number.isNaN(targetIdx)) enterSessionReview(targetIdx);
-      });
-    });
-
-    document.getElementById("summaryReviewList").querySelectorAll("[data-summary-star]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const qid = btn.dataset.summaryStar;
-        const nowStarred = toggleStar(qid);
-        btn.classList.toggle("is-starred", nowStarred);
-        btn.querySelector(".star-icon").textContent = nowStarred ? "★" : "☆";
-        btn.querySelector(".star-text").textContent = nowStarred ? "已收藏" : "收藏";
-      });
-    });
+    renderV26SummaryBody(answeredEntries, { wrongList, rightCount });
   }
 
   function resetQuizToSetup() {
@@ -2819,9 +2750,10 @@
 
     const toggleAllBtn = document.getElementById("btnToggleAllDetails");
     if (toggleAllBtn) {
-      toggleAllBtn.textContent = bankExpandAll ? "收起全部解析" : "展开全部解析（背题模式）";
+      toggleAllBtn.textContent = bankExpandAll ? "收起全部解析" : "展开全部解析";
     }
 
+    syncV26BankToolbarUI();
     const wrap = document.getElementById("bankList");
 
     if (entries.length === 0) {
@@ -2841,12 +2773,7 @@
         const snippetHtml = rawKeyword ? buildSnippetHtml(snippet, terms) : "";
 
         const ansSet = new Set(item.answer || []);
-        const optionsPreviewHtml = isChoice && Array.isArray(item.options)
-          ? `<div style="margin-bottom:6px"><strong>选项：</strong>${item.options.map((o) => {
-              const txt = `${o.key}. ${highlightText(o.text, terms)}`;
-              return ansSet.has(o.key) ? `<span style="color:var(--green);font-weight:600">${txt}</span>` : txt;
-            }).join(" ｜ ")}</div>`
-          : "";
+        const optionsPreviewHtml = isChoice && Array.isArray(item.options) ? renderV26OptionsListHtml(item.options, ansSet, terms) : "";
 
         const detailHtml = isChoice
           ? `
@@ -2869,37 +2796,21 @@
           .join("");
 
         const starred = isStarred(item.id);
-        return `
-          <article class="bank-item" data-id="${escapeHtml(item.id)}">
-            <div class="bank-item-top">
-              <div class="bank-item-badges">
-                <span class="pill ${isChoice ? "pill-teal" : "badge-green"}">${isChoice ? subtypeLabel(item.subtype) : "速记卡"}</span>
-                <span class="pill pill-muted">${escapeHtml(item.chapter || "未分类")}</span>
-                <span class="status-dot-label status-${p.status}">${statusLabel(p.status)}</span>
-                ${starred ? `<span class="tag-chip" style="color:var(--amber);border-color:color-mix(in srgb, var(--amber) 45%, transparent);background:var(--amber-soft)">★ 已收藏</span>` : ""}
-                ${(p.mistakeTags || []).map((mt) => `<span class="tag-chip" style="color:var(--red);border-color:var(--red-soft)">${escapeHtml(mt)}</span>`).join("")}
-                ${tagChipsHtml}
-              </div>
-              <div class="bank-item-actions">
-                <button type="button" class="btn btn-outline btn-sm btn-star${starred ? " is-starred" : ""}" data-act="star" title="${starred ? "取消收藏" : "收藏本题"}">
-                  <span class="star-icon" aria-hidden="true">${starred ? "★" : "☆"}</span>
-                  <span class="star-text">${starred ? "已收藏" : "收藏"}</span>
-                </button>
-                <button class="btn btn-ghost btn-sm" data-act="toggle">${bankExpandAll ? "收起解析" : "展开解析"}</button>
-                <button class="btn btn-ghost btn-sm" data-act="edit">编辑</button>
-                <button class="btn btn-ghost btn-sm" data-act="delete" title="隐藏或移除此题（可撤销恢复）">${state.customItems.some((c) => c.id === item.id) ? "删除" : "隐藏"}</button>
-              </div>
-            </div>
-            <h4 class="bank-item-title">${highlightNegationInHtml(titleHtml)}</h4>
-            <div class="bank-item-meta">
-              <span>对 ${p.correctCount} · 错 ${p.wrongCount} · 连对 ${p.streak}</span>
-              <span>复测计划：${formatRelativeNext(p.nextReviewAt)}</span>
-              ${p.note ? `<span>备注：${highlightText(p.note, terms)}</span>` : ""}
-            </div>
-            ${snippetHtml}
-            <div class="bank-item-detail${bankExpandAll ? "" : " hidden"}">${detailHtml}</div>
-          </article>
-        `;
+        return renderV26BankCardHtml({
+          item,
+          p,
+          isChoice: isChoice,
+          typeLabel: isChoice ? subtypeLabel(item.subtype) : "速记卡",
+          edInfo: null,
+          hasFig: false,
+          titleHtml,
+          snippetHtml,
+          detailHtml,
+          tagChipsHtml,
+          starred,
+          isCustom: state.customItems.some((c) => c.id === item.id),
+          terms
+        });
       })
       .join("");
 
@@ -2911,11 +2822,16 @@
         renderBankList();
         renderDashboard();
       });
-      cardEl.querySelector('[data-act="toggle"]').addEventListener("click", (e) => {
+      const toggleCardDetail = () => {
         const detail = cardEl.querySelector(".bank-item-detail");
+        const tBtn = cardEl.querySelector('[data-act="toggle"]');
+        if (!detail) return;
         const hidden = detail.classList.toggle("hidden");
-        e.target.textContent = hidden ? "展开解析" : "收起解析";
-      });
+        if (tBtn) tBtn.textContent = hidden ? "解析 ▾" : "收起";
+      };
+      cardEl.querySelector('[data-act="toggle"]').addEventListener("click", toggleCardDetail);
+      const titleEl = cardEl.querySelector('[data-act="toggle-title"]');
+      if (titleEl) titleEl.addEventListener("click", toggleCardDetail);
       cardEl.querySelector('[data-act="edit"]').addEventListener("click", () => openEditorModal(item));
       cardEl.querySelector('[data-act="delete"]').addEventListener("click", () => handleV2HideOrDeleteItem(id, item));
       cardEl.querySelectorAll("[data-tag-search]").forEach((tagBtn) => {
@@ -3689,12 +3605,12 @@
     if (toggleAllBtn) {
       toggleAllBtn.addEventListener("click", () => {
         bankExpandAll = !bankExpandAll;
-        toggleAllBtn.textContent = bankExpandAll ? "收起全部解析" : "展开全部解析（背题模式）";
+        toggleAllBtn.textContent = bankExpandAll ? "收起全部解析" : "展开全部解析";
         document.querySelectorAll("#bankList .bank-item").forEach((cardEl) => {
           const detail = cardEl.querySelector(".bank-item-detail");
           const tBtn = cardEl.querySelector('[data-act="toggle"]');
           if (detail) detail.classList.toggle("hidden", !bankExpandAll);
-          if (tBtn) tBtn.textContent = bankExpandAll ? "收起解析" : "展开解析";
+          if (tBtn) tBtn.textContent = bankExpandAll ? "收起" : "解析 ▾";
         });
       });
     }
@@ -3901,12 +3817,476 @@
     });
   }
 
-  // ==================== 启动 ====================
+  
+
+
+
+// === KAING_UI_V26_START ===
+let _v26SummaryFilter = "wrong";
+  let _v26SummaryExpandAnalysis = false;
+  let _v26SummaryLastEntries = [];
+  let _v26BankFilterExpanded = false;
+  let _v26BankToolsExpanded = false;
+
+  function renderV26OptionsListHtml(options, ansSet, terms) {
+    if (!Array.isArray(options) || options.length === 0) return "";
+    const rows = options
+      .map((o) => {
+        const isAns = ansSet.has(o.key);
+        const textHtml = terms && terms.length ? highlightText(o.text, terms) : escapeHtml(o.text);
+        return `<div class="bank-opt-row${isAns ? " is-ans" : ""}"><span class="bank-opt-key">${escapeHtml(o.key)}</span><span class="bank-opt-txt">${textHtml}</span>${isAns ? '<span class="bank-opt-tick" aria-label="正确答案">✓</span>' : ""}</div>`;
+      })
+      .join("");
+    return `<div class="bank-opt-list">${rows}</div>`;
+  }
+
+  function renderV26BankCardHtml(ctx) {
+    const {
+      item,
+      p,
+      isChoice,
+      typeLabel,
+      edInfo,
+      hasFig,
+      titleHtml,
+      snippetHtml,
+      detailHtml,
+      tagChipsHtml,
+      starred,
+      isCustom,
+      terms
+    } = ctx;
+
+    const extraBadges = [];
+    if (edInfo) {
+      extraBadges.push(`<span class="b-mini-pill ${escapeHtml(edInfo.bankCls || "")}">${escapeHtml(edInfo.short)}</span>`);
+    }
+    if (item.caution) {
+      extraBadges.push(`<span class="b-mini-pill is-warn" title="${escapeHtml(item.caution)}">⚠ 瑕疵</span>`);
+    }
+    if (hasFig) {
+      extraBadges.push(`<span class="b-mini-pill">含图</span>`);
+    }
+
+    const mistakeInline = (p.mistakeTags || []).length
+      ? `<span class="bank-mistake-inline">${(p.mistakeTags || []).map((mt) => escapeHtml(mt)).join(" · ")}</span>`
+      : "";
+
+    const sourceHtml = item.source ? `<span class="bank-detail-source">来源：${escapeHtml(item.source)}</span>` : "";
+    const footMetaHtml =
+      sourceHtml || tagChipsHtml
+        ? `<div class="bank-detail-foot">${sourceHtml}${tagChipsHtml ? `<div class="bank-detail-tags">${tagChipsHtml}</div>` : ""}</div>`
+        : "";
+
+    const statBrief = p.correctCount || p.wrongCount
+      ? `对 ${p.correctCount} · 错 ${p.wrongCount} · ${formatRelativeNext(p.nextReviewAt)}`
+      : `未测 · ${formatRelativeNext(p.nextReviewAt)}`;
+
+    return `
+      <article class="bank-item is-v26" data-id="${escapeHtml(item.id)}">
+        <div class="bank-card-head">
+          <div class="bank-card-eyebrow">
+            <span class="b-status is-${p.status}">${statusLabel(p.status)}</span>
+            <span class="b-dot" aria-hidden="true">·</span>
+            <span class="b-type${item.subtype === "multiple" ? " is-multi" : ""}">${escapeHtml(typeLabel)}</span>
+            ${extraBadges.join("")}
+            <span class="b-dot" aria-hidden="true">·</span>
+            <span class="b-chap" title="${escapeHtml(item.chapter || "未分类")}">${escapeHtml(item.chapter || "未分类")}</span>
+          </div>
+          <button type="button" class="btn-star-lite${starred ? " is-starred" : ""}" data-act="star" title="${starred ? "取消收藏" : "收藏本题"}" aria-label="${starred ? "取消收藏" : "收藏本题"}">
+            <span class="star-icon" aria-hidden="true">${starred ? "★" : "☆"}</span>
+          </button>
+        </div>
+
+        <h4 class="bank-item-title is-clickable" data-act="toggle-title">${highlightNegationInHtml(titleHtml)}</h4>
+
+        ${snippetHtml}
+        ${p.note ? `<div class="bank-note-preview">📝 ${highlightText(p.note, terms)}</div>` : ""}
+
+        <div class="bank-card-foot">
+          <div class="bank-card-stat">
+            <span>${statBrief}</span>
+            ${mistakeInline}
+          </div>
+          <div class="bank-card-acts">
+            <button type="button" class="bank-act-link is-primary" data-act="toggle">${bankExpandAll ? "收起" : "解析 ▾"}</button>
+            <button type="button" class="bank-act-link" data-act="edit">编辑</button>
+            <button type="button" class="bank-act-link is-muted" data-act="delete" title="隐藏或移除此题（可撤销恢复）">${isCustom ? "删除" : "隐藏"}</button>
+          </div>
+        </div>
+
+        <div class="bank-item-detail${bankExpandAll ? "" : " hidden"}">
+          ${detailHtml}
+          ${footMetaHtml}
+        </div>
+      </article>
+    `;
+  }
+
+  function syncV26BankToolbarUI() {
+    const statusSel = document.getElementById("bankStatusFilter");
+    const statusVal = statusSel ? statusSel.value : "ALL";
+    const qsWrap = document.getElementById("bankQuickStatus");
+
+    // 按当前除状态外的其它筛选维度统计各状态数量
+    const chEl = document.getElementById("bankChapterFilter");
+    const subEl = document.getElementById("bankSubtypeFilter");
+    const kindEl = document.getElementById("bankKindFilter");
+    const edEl = document.getElementById("bankEditionFilter");
+
+    let baseList = getAllItems();
+    if (chEl && chEl.value !== "ALL") baseList = baseList.filter((i) => i.chapter === chEl.value);
+    if (subEl && subEl.value !== "ALL") baseList = baseList.filter((i) => (i.subtype || "single") === subEl.value);
+    if (kindEl && kindEl.value !== "ALL") {
+      if (kindEl.value.startsWith("choice:") && typeof itemMatchesSubtypeFilter === "function") {
+        const sf = kindEl.value.slice(7);
+        baseList = baseList.filter((i) => i.kind === "choice" && itemMatchesSubtypeFilter(i, sf));
+      } else {
+        baseList = baseList.filter((i) => i.kind === kindEl.value);
+      }
+    }
+
+    const counts = { ALL: baseList.length, weak: 0, starred: 0, untested: 0, learning: 0, mastered: 0 };
+    baseList.forEach((it) => {
+      const st = getProgress(it.id).status || "untested";
+      if (counts[st] !== undefined) counts[st] += 1;
+      if (isStarred(it.id)) counts.starred += 1;
+    });
+
+    const labelMap = {
+      ALL: "全部",
+      weak: "薄弱",
+      starred: "★ 收藏",
+      untested: "未测",
+      learning: "巩固中",
+      mastered: "已掌握"
+    };
+
+    const rawKw = ((document.getElementById("bankSearch") && document.getElementById("bankSearch").value) || "").trim();
+    if (qsWrap) {
+      qsWrap.querySelectorAll("[data-bqs]").forEach((btn) => {
+        const key = btn.dataset.bqs;
+        btn.classList.toggle("active", key === statusVal);
+        const cnt = counts[key] || 0;
+        btn.innerHTML = rawKw
+          ? `${labelMap[key] || key}`
+          : `${labelMap[key] || key}<span class="bqs-cnt">${cnt}</span>`;
+      });
+    }
+
+    // 统计高级筛选抽屉中有几项处于激活态
+    let activeFilterCount = 0;
+    if (chEl && chEl.value !== "ALL") activeFilterCount += 1;
+    if (subEl && subEl.value !== "ALL") activeFilterCount += 1;
+    if (kindEl && kindEl.value !== "ALL") activeFilterCount += 1;
+    if (edEl && edEl.value !== "both") activeFilterCount += 1;
+
+    const fBtn = document.getElementById("btnToggleBankFilters");
+    const fBadge = document.getElementById("bankFilterBadge");
+    if (fBtn) fBtn.classList.toggle("has-active", activeFilterCount > 0);
+    if (fBadge) {
+      fBadge.textContent = String(activeFilterCount);
+      fBadge.classList.toggle("hidden", activeFilterCount === 0);
+    }
+
+    const toggleAllBtn = document.getElementById("btnToggleAllDetails");
+    if (toggleAllBtn) {
+      toggleAllBtn.textContent = bankExpandAll ? "收起全部解析" : "展开全部解析";
+    }
+  }
+
+  function renderV26SummaryBody(answeredEntries, { wrongList, rightCount }) {
+    _v26SummaryLastEntries = answeredEntries;
+    _v26SummaryFilter = wrongList.length > 0 ? "wrong" : "all";
+    _v26SummaryExpandAnalysis = wrongList.length > 0 && wrongList.length <= 3;
+
+    // 1. 专题诊断按得分率升序排列并折叠（带最弱专题一句话摘要）
+    const diagEl = document.getElementById("summaryChapterDiag");
+    if (diagEl) {
+      const chStat = new Map();
+      answeredEntries.forEach(({ qState }) => {
+        const ch = qState.item.chapter || "未分类";
+        if (!chStat.has(ch)) chStat.set(ch, { total: 0, right: 0 });
+        const s = chStat.get(ch);
+        s.total += 1;
+        if (qState.isCorrect) s.right += 1;
+      });
+      if (chStat.size > 1) {
+        const sortedChs = Array.from(chStat.entries())
+          .map(([ch, s]) => ({ ch, total: s.total, right: s.right, pct: Math.round((s.right / s.total) * 100) }))
+          .sort((a, b) => a.pct - b.pct || b.total - a.total);
+        const worst = sortedChs[0];
+        const worstCls = worst.pct >= 85 ? "is-good" : worst.pct >= 60 ? "is-mid" : "is-low";
+        const rowsHtml = sortedChs
+          .map((x) => {
+            const cls = x.pct >= 85 ? "is-good" : x.pct >= 60 ? "is-mid" : "is-low";
+            return `<div class="diag-row"><span class="diag-ch">${escapeHtml(x.ch)}</span><span class="diag-rate ${cls}">${x.right}/${x.total} (${x.pct}%)</span></div>`;
+          })
+          .join("");
+        diagEl.classList.remove("hidden");
+        diagEl.innerHTML = `
+          <details class="summary-diag-details">
+            <summary class="summary-diag-summary">
+              <span class="diag-sum-title">各专题诊断（${sortedChs.length} 专题）</span>
+              <span class="diag-sum-worst ${worstCls}">最弱：${escapeHtml(worst.ch)} ${worst.pct}%</span>
+              <span class="diag-caret" aria-hidden="true">▾</span>
+            </summary>
+            <div class="summary-diag-body">${rowsHtml}</div>
+          </details>
+        `;
+      } else {
+        diagEl.classList.add("hidden");
+        diagEl.innerHTML = "";
+      }
+    }
+
+    // 2. 更新「只重做本次错题」带数量提示
+    const retryBtn = document.getElementById("btnRetryWrong");
+    if (retryBtn && wrongList.length > 0) {
+      retryBtn.textContent = `只重做本次错题 (${wrongList.length})`;
+    }
+
+    // 3. 题号速览矩阵（点题号直跳单题完整回顾卡片）
+    const qmapEl = document.getElementById("summaryQMap");
+    if (qmapEl) {
+      if (answeredEntries.length > 0) {
+        qmapEl.classList.remove("hidden");
+        const cellsHtml = answeredEntries
+          .map(({ qState, origIdx }, idx) => {
+            const cls = qState.isCorrect ? "is-ok" : "is-err";
+            return `<button type="button" class="sqmap-cell ${cls}" data-sqmap-idx="${origIdx}" title="第 ${idx + 1} 题（${qState.isCorrect ? "答对" : "答错"}）· 点击直看完整原题">${idx + 1}</button>`;
+          })
+          .join("");
+        qmapEl.innerHTML = `
+          <div class="sqmap-head">
+            <span class="sqmap-title">本轮题号速览<span class="muted">（点题号直看完整原题与解析）</span></span>
+            <span class="sqmap-legend"><i class="sq-dot is-ok"></i>对 ${rightCount} <i class="sq-dot is-err"></i>错 ${wrongList.length}</span>
+          </div>
+          <div class="sqmap-grid${answeredEntries.length > 40 ? " is-scrollable" : ""}">${cellsHtml}</div>
+        `;
+        qmapEl.querySelectorAll("[data-sqmap-idx]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const targetIdx = parseInt(btn.dataset.sqmapIdx, 10);
+            if (!Number.isNaN(targetIdx)) enterSessionReview(targetIdx);
+          });
+        });
+      } else {
+        qmapEl.classList.add("hidden");
+        qmapEl.innerHTML = "";
+      }
+    }
+
+    renderV26SummaryFilteredList();
+  }
+
+  function renderV26SummaryFilteredList() {
+    const allEntries = _v26SummaryLastEntries || [];
+    const wrongCount = allEntries.filter((x) => !x.qState.isCorrect).length;
+    const rightCount = allEntries.length - wrongCount;
+
+    const filterBar = document.getElementById("summaryFilterBar");
+    if (filterBar) {
+      if (allEntries.length > 0) {
+        filterBar.classList.remove("hidden");
+        filterBar.innerHTML = `
+          <div class="sfb-tabs" role="tablist" aria-label="筛选交卷结果">
+            <button type="button" class="sfb-tab${_v26SummaryFilter === "wrong" ? " active" : ""}" data-sf="wrong">错题 <span>${wrongCount}</span></button>
+            <button type="button" class="sfb-tab${_v26SummaryFilter === "all" ? " active" : ""}" data-sf="all">全部 <span>${allEntries.length}</span></button>
+            <button type="button" class="sfb-tab${_v26SummaryFilter === "right" ? " active" : ""}" data-sf="right">答对 <span>${rightCount}</span></button>
+          </div>
+          <button type="button" class="sfb-exp-btn" id="btnToggleSummaryExp">${_v26SummaryExpandAnalysis ? "收起解析" : "展开解析"}</button>
+        `;
+        filterBar.querySelectorAll("[data-sf]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            _v26SummaryFilter = btn.dataset.sf;
+            renderV26SummaryFilteredList();
+          });
+        });
+        const expBtn = filterBar.querySelector("#btnToggleSummaryExp");
+        if (expBtn) {
+          expBtn.addEventListener("click", () => {
+            _v26SummaryExpandAnalysis = !_v26SummaryExpandAnalysis;
+            renderV26SummaryFilteredList();
+          });
+        }
+      } else {
+        filterBar.classList.add("hidden");
+        filterBar.innerHTML = "";
+      }
+    }
+
+    const filtered = allEntries
+      .map((entry, idx) => ({ ...entry, seqNum: idx + 1 }))
+      .filter(({ qState }) => {
+        if (_v26SummaryFilter === "wrong") return !qState.isCorrect;
+        if (_v26SummaryFilter === "right") return qState.isCorrect;
+        return true;
+      });
+
+    const listEl = document.getElementById("summaryReviewList");
+    if (!listEl) return;
+
+    if (filtered.length === 0) {
+      const msg = _v26SummaryFilter === "wrong"
+        ? "本轮全部答对，零错题！点击「全部」可回顾所有题目。"
+        : "当前筛选下暂无题目。";
+      listEl.innerHTML = `<div class="summary-empty-tip">${msg}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map(({ qState, origIdx, seqNum }) => {
+        const q = qState.item;
+        const ansSet = new Set(q.answer || []);
+        const ansTexts = formatSummaryOptions(qState, ansSet);
+        const myTexts = formatSummaryOptions(qState, new Set(qState.selectedOrigKeys || []));
+        const starred = isStarred(q.id);
+        const qTypeText = typeof itemExamTypeLabel === "function"
+          ? itemExamTypeLabel(q)
+          : subtypeLabel(q.subtype || "single");
+        const remappedAnalysis = q.analysis
+          ? remapOptionLettersInText(q.analysis, buildOptionKeyMap(qState))
+          : "";
+
+        return `
+          <div class="review-row is-v26 ${qState.isCorrect ? "right" : "wrong"}">
+            <div class="review-v26-head">
+              <div class="review-v26-meta">
+                <span class="rv-seq">#${seqNum}</span>
+                <span class="rv-verdict ${qState.isCorrect ? "is-ok" : "is-err"}">${qState.isCorrect ? "答对" : "答错"}</span>
+                <span class="b-dot" aria-hidden="true">·</span>
+                <span class="rv-type">${escapeHtml(qTypeText)}</span>
+                ${q.caution ? '<span class="b-mini-pill is-warn">⚠ 瑕疵</span>' : ""}
+                <span class="b-dot" aria-hidden="true">·</span>
+                <span class="rv-chap" title="${escapeHtml(q.chapter || "")}">${escapeHtml(q.chapter || "")}</span>
+              </div>
+              <div class="review-v26-acts">
+                <button type="button" class="btn-star-lite${starred ? " is-starred" : ""}" data-summary-star="${escapeHtml(q.id)}" title="${starred ? "取消收藏" : "收藏本题"}" aria-label="${starred ? "取消收藏" : "收藏本题"}">
+                  <span class="star-icon" aria-hidden="true">${starred ? "★" : "☆"}</span>
+                </button>
+                <button type="button" class="bank-act-link is-primary" data-summary-review="${origIdx}">原题 →</button>
+              </div>
+            </div>
+            <div class="review-row-stem" data-summary-review="${origIdx}" title="点击进入完整单题回顾卡片">${escapeHtml(q.stem)}</div>
+            <div class="review-v26-answers">
+              ${!qState.isCorrect ? `<div class="rv-ans-line is-mine"><span>你的作答：</span>${escapeHtml(myTexts || "未作答")}</div>` : ""}
+              <div class="rv-ans-line is-correct"><span>正确答案：</span>${escapeHtml(ansTexts)}</div>
+            </div>
+            ${remappedAnalysis ? `
+              <div class="review-v26-exp-wrap">
+                <button type="button" class="rv-exp-toggle" data-rv-exp-toggle>${_v26SummaryExpandAnalysis ? "收起解析 ▴" : "查看解析 ▾"}</button>
+                <div class="rv-exp-body${_v26SummaryExpandAnalysis ? "" : " hidden"}">${escapeHtml(remappedAnalysis)}</div>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      })
+      .join("");
+
+    listEl.querySelectorAll("[data-summary-review]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const targetIdx = parseInt(el.dataset.summaryReview, 10);
+        if (!Number.isNaN(targetIdx)) enterSessionReview(targetIdx);
+      });
+    });
+
+    listEl.querySelectorAll("[data-summary-star]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const qid = btn.dataset.summaryStar;
+        const nowStarred = toggleStar(qid);
+        btn.classList.toggle("is-starred", nowStarred);
+        btn.querySelector(".star-icon").textContent = nowStarred ? "★" : "☆";
+        btn.title = nowStarred ? "取消收藏" : "收藏本题";
+      });
+    });
+
+    listEl.querySelectorAll("[data-rv-exp-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const body = btn.nextElementSibling;
+        if (!body) return;
+        const isHidden = body.classList.toggle("hidden");
+        btn.textContent = isHidden ? "查看解析 ▾" : "收起解析 ▴";
+      });
+    });
+  }
+
+  function initV26MobileEnhancements() {
+    // 1. 错题本快捷状态筛选胶囊联动
+    const qsWrap = document.getElementById("bankQuickStatus");
+    if (qsWrap && !qsWrap.dataset.v26Bound) {
+      qsWrap.dataset.v26Bound = "1";
+      qsWrap.querySelectorAll("[data-bqs]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const statusSel = document.getElementById("bankStatusFilter");
+          if (statusSel) statusSel.value = btn.dataset.bqs;
+          renderBankList();
+        });
+      });
+    }
+
+    // 2. 手机端高级筛选抽屉开关
+    const fBtn = document.getElementById("btnToggleBankFilters");
+    const fDrawer = document.getElementById("bankFiltersDrawer");
+    if (fBtn && fDrawer && !fBtn.dataset.v26Bound) {
+      fBtn.dataset.v26Bound = "1";
+      fBtn.addEventListener("click", () => {
+        _v26BankFilterExpanded = !_v26BankFilterExpanded;
+        fDrawer.classList.toggle("is-open", _v26BankFilterExpanded);
+        fBtn.setAttribute("aria-expanded", String(_v26BankFilterExpanded));
+        fBtn.classList.toggle("is-open", _v26BankFilterExpanded);
+      });
+    }
+
+    // 3. 低频数据管理工具抽屉开关
+    const tBtn = document.getElementById("btnToggleBankTools");
+    const tDrawer = document.getElementById("bankToolsDrawer");
+    if (tBtn && tDrawer && !tBtn.dataset.v26Bound) {
+      tBtn.dataset.v26Bound = "1";
+      tBtn.addEventListener("click", () => {
+        _v26BankToolsExpanded = !_v26BankToolsExpanded;
+        tDrawer.classList.toggle("hidden", !_v26BankToolsExpanded);
+        tBtn.setAttribute("aria-expanded", String(_v26BankToolsExpanded));
+        tBtn.classList.toggle("is-open", _v26BankToolsExpanded);
+      });
+    }
+
+    // 4. 交卷报告「↑ 顶部」轻浮钮
+    const topFab = document.getElementById("btnSummaryBackTop");
+    if (topFab && !topFab.dataset.v26Bound) {
+      topFab.dataset.v26Bound = "1";
+      topFab.addEventListener("click", () => {
+        const sumEl = document.getElementById("quizSummary");
+        if (sumEl) sumEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        else window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      const updateFabVis = () => {
+        const sumEl = document.getElementById("quizSummary");
+        const quizView = document.getElementById("view-quiz");
+        const visible = Boolean(
+          sumEl &&
+          quizView &&
+          quizView.classList.contains("active") &&
+          !sumEl.classList.contains("hidden") &&
+          window.scrollY > 360
+        );
+        topFab.classList.toggle("hidden", !visible);
+      };
+      window.addEventListener("scroll", updateFabVis, { passive: true });
+      window._v26UpdateFabVis = updateFabVis;
+    }
+
+    // 初始化同步一次 body.dataset.view
+    document.body.dataset.view = typeof currentView !== "undefined" ? currentView : "dashboard";
+  }
+// === KAING_UI_V26_END ===
+
+// ==================== 启动 ====================
   function init() {
     applyTheme(state.theme);
     initSubjectSwitcher("pharma");
     populateChapterSelects();
     bindEvents();
+    initV26MobileEnhancements();
     renderDashboard();
     renderResumeBanners();
     updateQuizMatchPreview();

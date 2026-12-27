@@ -3029,3 +3029,1156 @@ textarea {
   }
 }
 /* === KAING_UI_V22_END === */
+
+/* === KAING_UI_V26_START === */
+/* =====================================================================
+ * 全七科移动端与错题本 / 交卷报告深度瘦身升级（v2.6）
+ * ===================================================================== */
+
+/* 1. 错题本工具栏（搜索 + 高频状态直达 + 可折叠筛选/数据管理抽屉） */
+.bank-toolbar.is-v26 {
+  gap: 10px;
+  padding: 16px 18px;
+}
+
+.bank-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+
+.bank-search-row .search-box {
+  flex: 1;
+  min-width: 0;
+}
+
+.bank-toolbar-quick-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.bank-filter-toggle {
+  display: none;
+  position: relative;
+}
+
+.bank-filter-toggle.has-active,
+.bank-filter-toggle.is-open,
+.bank-more-toggle.is-open {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.bank-filter-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.bank-quick-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 1px 0;
+}
+
+.bank-quick-status::-webkit-scrollbar {
+  display: none;
+}
+
+.bqs-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.bqs-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.bqs-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.bqs-cnt {
+  font-size: 0.72rem;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+.bqs-chip.active .bqs-cnt {
+  opacity: 0.92;
+}
+
+.bank-toolbar.is-v26 .bank-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+/* 掌握度已由上方高频状态快筛条接管，避免重复 */
+.bank-toolbar.is-v26 #bankStatusFilter {
+  display: none;
+}
+
+.bank-tools-drawer {
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+/* 2. 错题本题卡彻底减噪（轻眉标 + 题干视觉中心 + 清晰竖排选项） */
+.bank-item.is-v26 {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  transition: border-color 0.15s;
+}
+
+.bank-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.bank-card-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.b-status {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.b-status.is-weak { color: var(--red); }
+.b-status.is-learning { color: var(--amber); }
+.b-status.is-mastered { color: var(--green); }
+.b-status.is-untested { color: var(--text-muted); }
+
+.b-dot {
+  color: var(--border-strong);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.b-type {
+  font-weight: 600;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.b-type.is-multi {
+  color: var(--accent);
+}
+
+.b-chap {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.b-mini-pill {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.b-mini-pill.is-warn {
+  background: var(--amber-soft);
+  border-color: color-mix(in srgb, var(--amber) 40%, transparent);
+  color: var(--amber);
+}
+
+.btn-star-lite {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 1.02rem;
+  line-height: 1;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.btn-star-lite:hover {
+  background: var(--surface-hover);
+  color: var(--amber);
+}
+
+.btn-star-lite.is-starred {
+  color: var(--amber);
+  background: var(--amber-soft);
+  border-color: color-mix(in srgb, var(--amber) 34%, transparent);
+}
+
+.bank-item.is-v26 .bank-item-title {
+  margin: 0 0 8px;
+  font-size: 0.97rem;
+  line-height: 1.56;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.bank-item-title.is-clickable {
+  cursor: pointer;
+}
+
+.bank-item-title.is-clickable:hover {
+  color: var(--accent);
+}
+
+.bank-note-preview {
+  margin: 0 0 8px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--surface-soft);
+  border-left: 2.5px solid var(--accent);
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.bank-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bank-card-stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bank-mistake-inline {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.bank-card-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.bank-act-link {
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s;
+}
+
+.bank-act-link:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.bank-act-link.is-primary {
+  color: var(--accent);
+}
+
+.bank-act-link.is-primary:hover {
+  background: var(--accent-soft);
+}
+
+.bank-act-link.is-muted {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* 错题本展开后的清晰竖排选项与下沉元信息 */
+.bank-opt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.bank-opt-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-size: 0.86rem;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
+.bank-opt-row.is-ans {
+  background: var(--green-soft);
+  border-color: color-mix(in srgb, var(--green) 38%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bank-opt-key {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--text-muted);
+  min-width: 16px;
+}
+
+.bank-opt-row.is-ans .bank-opt-key,
+.bank-opt-tick {
+  color: var(--green);
+  font-weight: 800;
+}
+
+.bank-opt-txt {
+  flex: 1;
+  min-width: 0;
+}
+
+.bank-opt-tick {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.bank-detail-foot {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bank-detail-source {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.bank-detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 3. 交卷报告深度重构：折叠诊断 + 题号速览矩阵 + 吸顶筛选条 + 精简列表 */
+.summary-chapter-diag {
+  padding: 0;
+  background: transparent;
+  border: none;
+  margin: 12px 0;
+}
+
+.summary-diag-details {
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.summary-diag-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 13px;
+  cursor: pointer;
+  font-size: 0.84rem;
+  user-select: none;
+}
+
+.summary-diag-summary::-webkit-details-marker {
+  display: none;
+}
+
+.diag-sum-title {
+  font-weight: 700;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.diag-sum-worst {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-weight: 700;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diag-sum-worst.is-good { color: var(--green); }
+.diag-sum-worst.is-mid { color: var(--amber); }
+.diag-sum-worst.is-low { color: var(--red); }
+
+.diag-caret {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.16s ease;
+}
+
+.summary-diag-details[open] .diag-caret {
+  transform: rotate(180deg);
+}
+
+.summary-diag-body {
+  padding: 4px 13px 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.diag-ch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 本轮题号速览矩阵 */
+.summary-qmap {
+  margin: 14px 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.sqmap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+  font-size: 0.82rem;
+}
+
+.sqmap-title {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sqmap-title .muted {
+  font-weight: 500;
+  font-size: 0.76rem;
+}
+
+.sqmap-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sq-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.sq-dot.is-ok { background: var(--green); }
+.sq-dot.is-err { background: var(--red); }
+
+.sqmap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 6px;
+}
+
+.sqmap-grid.is-scrollable {
+  max-height: 156px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.sqmap-cell {
+  height: 31px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 0.1s, filter 0.14s;
+}
+
+.sqmap-cell:active {
+  transform: scale(0.95);
+}
+
+.sqmap-cell.is-ok {
+  background: var(--green-soft);
+  border-color: color-mix(in srgb, var(--green) 42%, transparent);
+  color: var(--green);
+}
+
+.sqmap-cell.is-err {
+  background: var(--red-soft);
+  border-color: color-mix(in srgb, var(--red) 46%, transparent);
+  color: var(--red);
+}
+
+.sqmap-cell:hover {
+  filter: brightness(0.95);
+}
+
+/* 吸顶分段筛选条 */
+.summary-filter-bar {
+  position: sticky;
+  top: 58px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin: 0 -4px 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.sfb-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.sfb-tab {
+  border: none;
+  background: transparent;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s;
+}
+
+.sfb-tab span {
+  font-size: 0.74rem;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.sfb-tab.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.sfb-tab.active span {
+  opacity: 0.94;
+}
+
+.sfb-exp-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sfb-exp-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.summary-empty-tip {
+  text-align: center;
+  padding: 24px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+/* 精简报告题卡 */
+.review-row.is-v26 {
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+}
+
+.review-v26-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.review-v26-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.rv-seq {
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.rv-verdict {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.rv-verdict.is-ok { color: var(--green); }
+.rv-verdict.is-err { color: var(--red); }
+
+.rv-type {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.rv-chap {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review-v26-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.review-row.is-v26 .review-row-stem {
+  font-size: 0.93rem;
+  line-height: 1.54;
+  margin-bottom: 6px;
+}
+
+.review-v26-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.83rem;
+  line-height: 1.48;
+}
+
+.rv-ans-line span {
+  font-weight: 600;
+}
+
+.rv-ans-line.is-mine {
+  color: var(--red);
+}
+
+.rv-ans-line.is-correct {
+  color: var(--green);
+}
+
+.review-v26-exp-wrap {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.rv-exp-toggle {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.rv-exp-body {
+  margin-top: 5px;
+  font-size: 0.84rem;
+  line-height: 1.62;
+  color: var(--text-secondary);
+}
+
+.summary-top-fab {
+  position: fixed;
+  right: 14px;
+  bottom: 24px;
+  z-index: 45;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+
+.summary-top-fab:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ==================== 手机端专项瘦身与排版硬伤根治（<= 640px） ==================== */
+@media (max-width: 640px) {
+  /* A. 错题本手机端紧凑重排：从 347~405px 降至 ~135px */
+  .bank-toolbar.is-v26 {
+    padding: 11px 12px;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .bank-search-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .bank-toolbar.is-v26 .search-box input[type="search"] {
+    padding: 8px 30px 8px 30px;
+    min-height: 40px;
+  }
+
+  .bank-toolbar-quick-acts {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .bank-toolbar-quick-acts .btn {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  .bank-filter-toggle {
+    display: inline-flex;
+  }
+
+  .bank-filters-drawer {
+    display: none;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+  }
+
+  .bank-filters-drawer.is-open {
+    display: block;
+  }
+
+  .bank-toolbar.is-v26 .bank-filters {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+
+  .bank-toolbar.is-v26 .bank-filters select {
+    padding: 8px 10px;
+    font-size: 15px;
+  }
+
+  .bank-tools-drawer .bank-tools {
+    gap: 6px;
+  }
+
+  .bank-tools-drawer .bank-tools .btn {
+    padding: 5px 9px;
+    font-size: 0.78rem;
+  }
+
+  .bank-summary-bar {
+    margin: 0 2px 8px;
+  }
+
+  .bank-list {
+    gap: 9px;
+  }
+
+  .bank-item.is-v26 {
+    padding: 12px 13px;
+  }
+
+  .bank-item.is-v26 .bank-item-title {
+    font-size: 0.94rem;
+    margin-bottom: 6px;
+  }
+
+  /* B. 交卷报告手机端一屏聚焦布局 */
+  .quiz-summary {
+    padding: 14px 13px;
+  }
+
+  .summary-head {
+    gap: 12px;
+  }
+
+  .summary-head .eyebrow {
+    font-size: 0.68rem;
+    margin-bottom: 2px;
+  }
+
+  .summary-head h3 {
+    font-size: 1.12rem;
+    line-height: 1.3;
+  }
+
+  .summary-head .muted {
+    font-size: 0.8rem;
+    line-height: 1.45;
+    margin: 2px 0 0;
+  }
+
+  .score-ring {
+    width: 64px;
+    height: 64px;
+    border-width: 4px;
+    font-size: 1.1rem;
+  }
+
+  /* 4 格统计压缩为单行 4 列数据条，省出 ~100px */
+  .summary-stats {
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 6px;
+    margin: 12px 0;
+  }
+
+  .summary-stats .stat-card {
+    padding: 8px 6px;
+    text-align: center;
+    border-radius: 10px;
+  }
+
+  .summary-stats .stat-label {
+    font-size: 0.68rem;
+    margin-bottom: 2px;
+    white-space: nowrap;
+  }
+
+  .summary-stats .stat-value {
+    font-size: 0.94rem;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  /* 行动栏整齐双行双列，告别 3 行杂乱折行 */
+  .summary-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin-bottom: 12px;
+  }
+
+  .summary-actions .btn {
+    min-height: 40px;
+    padding: 7px 8px;
+    font-size: 0.82rem;
+    white-space: nowrap;
+    justify-content: center;
+  }
+
+  .summary-actions #btnRetryWrong.hidden ~ #btnReviewSession {
+    grid-column: 1 / -1;
+  }
+
+  .summary-qmap {
+    padding: 10px 11px;
+    margin: 10px 0;
+  }
+
+  .sqmap-grid {
+    grid-template-columns: repeat(auto-fill, minmax(31px, 1fr));
+    gap: 5px;
+  }
+
+  .sqmap-cell {
+    height: 29px;
+    font-size: 0.76rem;
+  }
+
+  .summary-filter-bar {
+    top: 50px;
+    padding: 6px 8px;
+    margin: 0 -2px 10px;
+  }
+
+  .sfb-tab {
+    padding: 5px 8px;
+    font-size: 0.77rem;
+  }
+
+  .sfb-exp-btn {
+    padding: 5px 8px;
+    font-size: 0.75rem;
+  }
+
+  .summary-top-fab {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    right: 12px;
+  }
+
+  /* C. 根治全七科选择题配置页底栏按钮挤压成方块 */
+  .quiz-setup {
+    padding: 14px 13px;
+  }
+
+  .quiz-setup .setup-grid {
+    gap: 9px;
+  }
+
+  .quiz-setup .setup-grid select {
+    padding: 8px 10px;
+    font-size: 15px;
+  }
+
+  .quiz-setup .setup-footer {
+    margin-top: 12px;
+    padding-top: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .quiz-setup .setup-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1.12fr;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .quiz-setup #quizMatchPreview {
+    grid-column: 1 / -1;
+    font-size: 0.8rem;
+  }
+
+  .quiz-setup .setup-actions .btn {
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 10px;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    justify-content: center;
+  }
+
+  /* D. 预防医学 / 卫生法规快捷刷卷手机端改为横向单行滑动胶囊带 */
+  .quick-packs-bar {
+    margin-top: 10px;
+    padding-top: 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 7px;
+    padding-bottom: 2px;
+  }
+
+  .quick-packs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .quick-packs-label,
+  .pack-chip {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  /* E. 根治药理学 / 病理生理学速记卡 .flash-toolbar 手机端竖折错位畸变 */
+  .flash-toolbar {
+    padding: 12px 13px;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .flash-controls {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .flash-controls .field.inline {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .flash-controls .field.inline > span {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 0.82rem;
+  }
+
+  .flash-controls select {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    padding: 7px 10px;
+    font-size: 15px;
+  }
+
+  .flashcard {
+    padding: 14px 14px;
+    min-height: 280px;
+  }
+
+  .flashcard .fc-head {
+    padding-bottom: 10px;
+    gap: 6px;
+  }
+
+  .flashcard .fc-badges {
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .flashcard .fc-badges .pill {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 190px;
+  }
+
+  .flashcard .fc-badges .status-dot-label {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .flashcard .fc-front {
+    padding: 18px 8px;
+  }
+
+  .flashcard .fc-prompt {
+    font-size: 1.15rem;
+    margin-bottom: 10px;
+  }
+
+  .flashcard .fc-hint {
+    font-size: 0.82rem;
+    margin-bottom: 16px;
+  }
+
+  /* F. 收紧易混对比卡手机端工具栏与正面留白，让翻转钮完整落于首屏底栏上方 */
+  .contrast-toolbar {
+    padding: 10px 12px;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .contrast-controls {
+    gap: 6px;
+  }
+
+  .contrast-controls select {
+    padding: 6px 10px;
+    font-size: 15px;
+  }
+
+  .contrast-card {
+    min-height: 270px;
+    padding: 12px 13px;
+  }
+
+  .cc-front {
+    padding: 12px 6px 10px;
+  }
+
+  .cc-title {
+    font-size: 1.12rem;
+    margin-bottom: 10px;
+  }
+
+  .cc-prompt {
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    font-size: 0.86rem;
+    line-height: 1.62;
+  }
+
+  /* G. 提升病理生理学总览题型 chip 触控舒适度 */
+  .filter-dock .qtype-pill,
+  .quiz-subtype-strip .qtype-pill {
+    min-height: 34px;
+    padding: 5px 11px;
+    font-size: 0.8rem;
+  }
+}
+/* === KAING_UI_V26_END === */

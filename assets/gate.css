@@ -559,12 +559,66 @@ html.kaing-hydrating #btnStartQuiz {
   .gate-demo-banner {
     flex-direction: column;
     align-items: stretch;
-    padding: 12px 13px;
-    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 11px;
+    gap: 8px;
+  }
+  .gate-demo-title {
+    font-size: 0.86rem;
+    gap: 6px;
+  }
+  .gate-demo-sub {
+    font-size: 0.77rem;
+    line-height: 1.45;
   }
   .gate-demo-actions .btn {
     width: 100%;
     justify-content: center;
+    padding: 7px 12px;
+    font-size: 0.82rem;
+  }
+  /* 手机端在非总览页（自测/对比卡/速记卡/错题本）自动收缩为单行极简条，把首屏完整还给题目 */
+  body:not([data-view="dashboard"]) .gate-demo-banner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+  body:not([data-view="dashboard"]) .gate-demo-copy {
+    flex: 1;
+    min-width: 0;
+  }
+  body:not([data-view="dashboard"]) .gate-demo-title {
+    margin: 0;
+    font-size: 0.78rem;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  body:not([data-view="dashboard"]) .gate-demo-title > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  body:not([data-view="dashboard"]) .gate-demo-pill {
+    flex-shrink: 0;
+    font-size: 0.66rem;
+    padding: 1px 6px;
+  }
+  body:not([data-view="dashboard"]) .gate-demo-sub {
+    display: none;
+  }
+  body:not([data-view="dashboard"]) .gate-demo-actions .btn {
+    width: auto;
+    padding: 5px 9px;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+  /* 手机端答题沉浸态直接隐藏试刷横幅，全屏专注刷题 */
+  body.is-quizzing .gate-demo-banner {
+    display: none !important;
   }
   .gate-footer-mark {
     padding: 0 12px calc(72px + env(safe-area-inset-bottom));
