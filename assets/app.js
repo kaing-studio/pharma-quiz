@@ -447,6 +447,7 @@
     );
     document.body.classList.toggle("is-quizzing", active);
     document.body.dataset.view = typeof currentView !== "undefined" ? currentView : "dashboard";
+    initV27HiddenFeatures();
     if (typeof window._v26UpdateFabVis === "function") window._v26UpdateFabVis();
   }
 
@@ -687,21 +688,21 @@
       });
     }
 
-    const hiddenCnt = Array.isArray(state.deletedIds) ? state.deletedIds.length : 0;
-    if (hiddenCnt > 0) {
+    const statusSelFooter = document.getElementById("bankStatusFilter");
+    const inHiddenView = Boolean(statusSelFooter && statusSelFooter.value === "hidden");
+    const hiddenCnt = typeof getHiddenItems === "function" ? getHiddenItems(false).length : (Array.isArray(state.deletedIds) ? state.deletedIds.length : 0);
+    if (!inHiddenView && hiddenCnt > 0) {
       const hidDiv = document.createElement("div");
       hidDiv.className = "bank-hidden-bar";
       hidDiv.innerHTML =
-        '<span>当前已隐藏 <strong>' + hiddenCnt + '</strong> 道原库题目（不会在自测与列表中出现）</span>' +
-        '<button type="button" class="btn btn-outline btn-sm" id="btnRestoreHiddenItems">恢复全部已隐藏题目</button>';
+        '<span>当前已隐藏 <strong>' + hiddenCnt + '</strong> 道题目（也可直接在列表顶部「已隐藏」管理）</span>' +
+        '<div class="bhb-acts">' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btnManageHiddenItems">查看 / 单题放回 ↑</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" id="btnRestoreHiddenItems">全部放回</button>' +
+        '</div>';
       wrap.appendChild(hidDiv);
-      hidDiv.querySelector("#btnRestoreHiddenItems").addEventListener("click", () => {
-        state.deletedIds = [];
-        saveState();
-        renderBankList();
-        renderDashboard();
-        showToast("已恢复全部 " + hiddenCnt + " 道被隐藏的题目");
-      });
+      hidDiv.querySelector("#btnManageHiddenItems").addEventListener("click", () => openHiddenBankView());
+      hidDiv.querySelector("#btnRestoreHiddenItems").addEventListener("click", () => restoreAllHiddenItems());
     }
   }
 
@@ -719,15 +720,16 @@
     renderBankList();
     renderDashboard();
 
-    showUndoToast(isCustom ? "已移除自录题目" : "已隐藏该题（可随时在底部恢复）", () => {
+    if (typeof syncAfterHiddenChange === "function") syncAfterHiddenChange();
+    showUndoToast(isCustom ? "已移除自录题目" : "已隐藏该题（可在顶部「已隐藏」随时单独放回）", () => {
       if (backupCustom) {
         state.customItems.unshift(backupCustom);
       } else {
         state.deletedIds = prevDeleted;
       }
       saveState();
+      if (typeof syncAfterHiddenChange === "function") syncAfterHiddenChange();
       renderBankList();
-      renderDashboard();
       showToast("已撤销，题目已恢复");
     });
   }
@@ -2722,11 +2724,12 @@
     const clearBtn = document.getElementById("btnClearSearch");
     if (clearBtn) clearBtn.classList.toggle("hidden", !rawKeyword);
 
-    let list = getAllItems();
+    const isHiddenView = status === "hidden";
+    let list = isHiddenView ? getHiddenItems(true) : getAllItems();
     if (kind !== "ALL") list = list.filter((i) => i.kind === kind);
     if (chapter !== "ALL") list = list.filter((i) => i.chapter === chapter);
     if (status === "starred") list = list.filter((i) => isStarred(i.id));
-    else if (status !== "ALL") list = list.filter((i) => getProgress(i.id).status === status);
+    else if (!isHiddenView && status !== "ALL") list = list.filter((i) => getProgress(i.id).status === status);
 
     const searchRes = runPharmaSearch(list, rawKeyword);
     const entries = searchRes.results;
@@ -2743,7 +2746,7 @@
 
     const quizFilteredBtn = document.getElementById("btnQuizFiltered");
     if (quizFilteredBtn) {
-      const showQuizBtn = lastFilteredChoices.length > 0 && (rawKeyword || chapter !== "ALL" || status !== "ALL");
+      const showQuizBtn = !isHiddenView && lastFilteredChoices.length > 0 && (rawKeyword || chapter !== "ALL" || status !== "ALL");
       quizFilteredBtn.classList.toggle("hidden", !showQuizBtn);
       quizFilteredBtn.textContent = `刷当前筛选的 ${lastFilteredChoices.length} 道选择题 →`;
     }
@@ -2754,9 +2757,14 @@
     }
 
     syncV26BankToolbarUI();
+    syncV27HiddenQuickChip();
     const wrap = document.getElementById("bankList");
 
     if (entries.length === 0) {
+      if (isHiddenView) {
+        renderV27HiddenEmptyState(wrap);
+        return;
+      }
       wrap.innerHTML = `<div class="empty-state"><h3>没有匹配的错题记录</h3><p class="muted">可以试试简化关键词、换用别名（如 L-dopa / AD / 小发作），或清空筛选条件。</p></div>`;
       return;
     }
@@ -2796,7 +2804,7 @@
           .join("");
 
         const starred = isStarred(item.id);
-        return renderV26BankCardHtml({
+        return renderV27BankCardHtml({
           item,
           p,
           isChoice: isChoice,
@@ -2809,7 +2817,8 @@
           tagChipsHtml,
           starred,
           isCustom: state.customItems.some((c) => c.id === item.id),
-          terms
+          terms,
+          isHiddenView
         });
       })
       .join("");
@@ -2832,8 +2841,12 @@
       cardEl.querySelector('[data-act="toggle"]').addEventListener("click", toggleCardDetail);
       const titleEl = cardEl.querySelector('[data-act="toggle-title"]');
       if (titleEl) titleEl.addEventListener("click", toggleCardDetail);
-      cardEl.querySelector('[data-act="edit"]').addEventListener("click", () => openEditorModal(item));
-      cardEl.querySelector('[data-act="delete"]').addEventListener("click", () => handleV2HideOrDeleteItem(id, item));
+      const editBtn = cardEl.querySelector('[data-act="edit"]');
+      if (editBtn) editBtn.addEventListener("click", () => openEditorModal(item));
+      const delBtn = cardEl.querySelector('[data-act="delete"]');
+      if (delBtn) delBtn.addEventListener("click", () => handleV2HideOrDeleteItem(id, item));
+      const restoreBtn = cardEl.querySelector('[data-act="restore"]');
+      if (restoreBtn) restoreBtn.addEventListener("click", () => restoreSingleHiddenItem(id));
       cardEl.querySelectorAll("[data-tag-search]").forEach((tagBtn) => {
         tagBtn.addEventListener("click", () => {
           const searchInput = document.getElementById("bankSearch");
@@ -2843,6 +2856,7 @@
         });
       });
     });
+    if (isHiddenView) mountV27HiddenTopBar(wrap, _v2TotalEntries);
     appendV2BankFooter(wrap, _v2ShownEntries.length, _v2TotalEntries);
   }
 
@@ -4279,6 +4293,308 @@ let _v26SummaryFilter = "wrong";
     document.body.dataset.view = typeof currentView !== "undefined" ? currentView : "dashboard";
   }
 // === KAING_UI_V26_END ===
+
+
+
+
+// === KAING_UI_V27_START ===
+// ==================== v2.8 隐藏题目管理、单题放回与刷题一键隐藏跳过 ====================
+  function getHiddenItems(respectEdition = true) {
+    const deletedList = Array.isArray(state.deletedIds) ? state.deletedIds : [];
+    if (deletedList.length === 0) return [];
+    const byId = new Map();
+    for (const item of BASE_BANK.items || []) {
+      if (state.hideSamples && item.isSample) continue;
+      byId.set(item.id, item);
+    }
+    const list = [];
+    // 按 deletedIds 倒序展示：刚隐藏的题排在最顶部，方便一秒找回
+    for (let i = deletedList.length - 1; i >= 0; i -= 1) {
+      const it = byId.get(deletedList[i]);
+      if (!it) continue;
+      if (
+        respectEdition &&
+        typeof itemMatchesEdition === "function" &&
+        state.editionScope &&
+        state.editionScope !== "both"
+      ) {
+        if (!itemMatchesEdition(it, state.editionScope)) continue;
+      }
+      list.push(it);
+    }
+    return list;
+  }
+
+  function syncAfterHiddenChange() {
+    if (typeof syncEditionControls === "function") syncEditionControls();
+    if (typeof renderDashboard === "function") renderDashboard();
+    if (typeof updateQuizMatchPreview === "function") updateQuizMatchPreview();
+  }
+
+  function restoreSingleHiddenItem(id) {
+    if (!id) return;
+    const prevDeleted = (state.deletedIds || []).slice();
+    if (!prevDeleted.includes(id)) return;
+
+    state.deletedIds = prevDeleted.filter((x) => x !== id);
+    saveState();
+    syncAfterHiddenChange();
+
+    const remainTotal = getHiddenItems(false).length;
+    const statusSel = document.getElementById("bankStatusFilter");
+    if (remainTotal === 0 && statusSel && statusSel.value === "hidden") {
+      statusSel.value = "ALL";
+    }
+    if (typeof renderBankList === "function") renderBankList();
+
+    showUndoToast(
+      remainTotal === 0 ? "已放回题库（已无隐藏题）" : "已将该题放回题库",
+      () => {
+        state.deletedIds = prevDeleted;
+        saveState();
+        syncAfterHiddenChange();
+        if (typeof renderBankList === "function") renderBankList();
+        showToast("已撤销，题目保持隐藏");
+      }
+    );
+  }
+
+  function restoreAllHiddenItems() {
+    const prevDeleted = (state.deletedIds || []).slice();
+    if (prevDeleted.length === 0) return;
+
+    state.deletedIds = [];
+    saveState();
+    const statusSel = document.getElementById("bankStatusFilter");
+    if (statusSel && statusSel.value === "hidden") {
+      statusSel.value = "ALL";
+    }
+    syncAfterHiddenChange();
+    if (typeof renderBankList === "function") renderBankList();
+
+    showUndoToast("已放回全部 " + prevDeleted.length + " 道已隐藏题目", () => {
+      state.deletedIds = prevDeleted;
+      saveState();
+      syncAfterHiddenChange();
+      if (typeof renderBankList === "function") renderBankList();
+      showToast("已撤销，恢复原隐藏列表");
+    });
+  }
+
+  function openHiddenBankView() {
+    const statusSel = document.getElementById("bankStatusFilter");
+    if (statusSel) statusSel.value = "hidden";
+    if (typeof renderBankList === "function") renderBankList();
+    const toolbar = document.querySelector("#view-bank .bank-toolbar");
+    if (toolbar) toolbar.scrollIntoView({ behavior: "smooth", block: "start" });
+    else window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function syncV27HiddenQuickChip() {
+    const qsWrap = document.getElementById("bankQuickStatus");
+    if (!qsWrap) return;
+    const chip = qsWrap.querySelector('[data-bqs="hidden"]');
+    if (!chip) return;
+
+    const statusSel = document.getElementById("bankStatusFilter");
+    const statusVal = statusSel ? statusSel.value : "ALL";
+    const chEl = document.getElementById("bankChapterFilter");
+    const subEl = document.getElementById("bankSubtypeFilter");
+    const kindEl = document.getElementById("bankKindFilter");
+
+    const allHidden = getHiddenItems(false);
+    let scopedHidden = getHiddenItems(true);
+    if (chEl && chEl.value !== "ALL") scopedHidden = scopedHidden.filter((i) => i.chapter === chEl.value);
+    if (subEl && subEl.value !== "ALL") scopedHidden = scopedHidden.filter((i) => (i.subtype || "single") === subEl.value);
+    if (kindEl && kindEl.value !== "ALL") {
+      if (kindEl.value.startsWith("choice:") && typeof itemMatchesSubtypeFilter === "function") {
+        const sf = kindEl.value.slice(7);
+        scopedHidden = scopedHidden.filter((i) => i.kind === "choice" && itemMatchesSubtypeFilter(i, sf));
+      } else {
+        scopedHidden = scopedHidden.filter((i) => i.kind === kindEl.value);
+      }
+    }
+
+    const showChip = allHidden.length > 0 || statusVal === "hidden";
+    chip.classList.toggle("hidden", !showChip);
+    chip.classList.toggle("active", statusVal === "hidden");
+
+    const rawKw = ((document.getElementById("bankSearch") && document.getElementById("bankSearch").value) || "").trim();
+    chip.innerHTML = rawKw
+      ? "已隐藏"
+      : `已隐藏<span class="bqs-cnt">${scopedHidden.length}</span>`;
+  }
+
+  function renderV27BankCardHtml(ctx) {
+    const html = renderV26BankCardHtml(ctx);
+    if (!ctx || !ctx.isHiddenView) return html;
+    return html
+      .replace(
+        /<span class="b-status is-[^"]+">[^<]*<\/span>/,
+        '<span class="b-status is-hidden-item">已隐藏</span>'
+      )
+      .replace(
+        /<div class="bank-card-acts">[\s\S]*?<\/div>/,
+        `<div class="bank-card-acts">
+            <button type="button" class="bank-act-link is-primary" data-act="toggle">${bankExpandAll ? "收起" : "解析 ▾"}</button>
+            <button type="button" class="bank-act-link is-restore" data-act="restore" title="将本题单独放回题库并恢复参与自测">↺ 放回题库</button>
+          </div>`
+      );
+  }
+
+  function renderV27HiddenEmptyState(wrap) {
+    if (!wrap) return;
+    const totalHiddenAll = getHiddenItems(false).length;
+    if (totalHiddenAll > 0) {
+      wrap.innerHTML = `
+        <div class="empty-state">
+          <h3>当前筛选条件下没有已隐藏题目</h3>
+          <p class="muted">本科目共有 <strong>${totalHiddenAll}</strong> 道已隐藏题目，可能位于其他章节、版本或关键词下。</p>
+          <button type="button" class="btn btn-primary btn-sm" id="btnShowAllHiddenClearFilters" style="margin-top:10px">查看全部 ${totalHiddenAll} 道已隐藏题目</button>
+        </div>
+      `;
+      const btn = wrap.querySelector("#btnShowAllHiddenClearFilters");
+      if (btn) {
+        btn.addEventListener("click", () => {
+          const sEl = document.getElementById("bankSearch");
+          const chEl = document.getElementById("bankChapterFilter");
+          const subEl = document.getElementById("bankSubtypeFilter");
+          const kindEl = document.getElementById("bankKindFilter");
+          if (sEl) sEl.value = "";
+          if (chEl) chEl.value = "ALL";
+          if (subEl) subEl.value = "ALL";
+          if (kindEl) kindEl.value = "ALL";
+          if (typeof setEditionScope === "function" && state.editionScope !== "both") {
+            setEditionScope("both", true);
+          } else {
+            renderBankList();
+          }
+        });
+      }
+      return;
+    }
+    wrap.innerHTML = `
+      <div class="empty-state">
+        <h3>当前没有已隐藏的题目</h3>
+        <p class="muted">在刷题页点击顶栏「隐藏」或在错题本点「隐藏」的题目会收录在这里，随时可以单独放回。</p>
+        <button type="button" class="btn btn-outline btn-sm" id="btnBackAllFromHidden" style="margin-top:10px">返回全部错题</button>
+      </div>
+    `;
+    const backBtn = wrap.querySelector("#btnBackAllFromHidden");
+    if (backBtn) {
+      backBtn.addEventListener("click", () => {
+        const statusSel = document.getElementById("bankStatusFilter");
+        if (statusSel) statusSel.value = "ALL";
+        renderBankList();
+      });
+    }
+  }
+
+  function mountV27HiddenTopBar(wrap, shownTotal) {
+    if (!wrap) return;
+    const totalHiddenAll = getHiddenItems(false).length;
+    const bar = document.createElement("div");
+    bar.className = "bank-hidden-top-bar";
+    const descText =
+      shownTotal === totalHiddenAll
+        ? `当前已隐藏 <strong>${totalHiddenAll}</strong> 道题目（不会在自测中抽到，可逐题放回或全部恢复）`
+        : `当前筛选命中 <strong>${shownTotal}</strong> / 共 <strong>${totalHiddenAll}</strong> 道已隐藏题目`;
+    bar.innerHTML = `
+      <div class="bhtb-info">${descText}</div>
+      <div class="bhtb-acts">
+        <button type="button" class="btn btn-primary btn-sm" id="btnRestoreAllHiddenTop">全部放回题库 (${totalHiddenAll})</button>
+      </div>
+    `;
+    wrap.prepend(bar);
+    const restoreAllBtn = bar.querySelector("#btnRestoreAllHiddenTop");
+    if (restoreAllBtn) {
+      restoreAllBtn.addEventListener("click", () => restoreAllHiddenItems());
+    }
+  }
+
+  function hideCurrentQuizQuestion() {
+    if (!quizSession || !Array.isArray(quizSession.questions) || quizSession.questions.length === 0) return;
+    const idx = quizSession.index;
+    const qState = quizSession.questions[idx];
+    if (!qState || !qState.item) return;
+
+    const q = qState.item;
+    const id = q.id;
+    const isCustom = Array.isArray(state.customItems) && state.customItems.some((c) => c.id === id);
+    const backupCustom = isCustom ? state.customItems.find((c) => c.id === id) : null;
+    const prevDeleted = (state.deletedIds || []).slice();
+    const removedEntry = qState;
+    const removedIdx = idx;
+    const sessionRef = quizSession;
+    const prevMode = quizSession.mode;
+
+    if (isCustom) {
+      state.customItems = state.customItems.filter((c) => c.id !== id);
+    } else {
+      state.deletedIds = Array.from(new Set([...prevDeleted, id]));
+    }
+    saveState();
+
+    // 从本轮队列直接移除，无需回答、不计错题/掌握度与今日统计
+    quizSession.questions.splice(idx, 1);
+    syncAfterHiddenChange();
+
+    if (quizSession.questions.length === 0) {
+      clearSavedQuizSession();
+      resetQuizToSetup();
+    } else if (prevMode === "review") {
+      quizSession.index = Math.min(idx, quizSession.questions.length - 1);
+      renderCurrentQuestion();
+      scrollQuizArenaTop();
+    } else if (
+      prevMode === "practice" &&
+      idx >= quizSession.questions.length &&
+      quizSession.questions.every((x) => x.submitted)
+    ) {
+      quizSession.finished = true;
+      clearSavedQuizSession();
+      showQuizSummary();
+    } else {
+      quizSession.index = Math.min(idx, quizSession.questions.length - 1);
+      persistQuizSession();
+      renderCurrentQuestion();
+      scrollQuizArenaTop();
+    }
+
+    showUndoToast(
+      isCustom ? "已移除自录题并跳过" : "已隐藏本题并跳过（可在「已隐藏」放回）",
+      () => {
+        if (backupCustom) {
+          state.customItems.unshift(backupCustom);
+        } else {
+          state.deletedIds = prevDeleted;
+        }
+        saveState();
+        syncAfterHiddenChange();
+        if (quizSession === sessionRef && !quizSession.finished) {
+          const restorePos = Math.min(removedIdx, quizSession.questions.length);
+          quizSession.questions.splice(restorePos, 0, removedEntry);
+          quizSession.index = restorePos;
+          persistQuizSession();
+          renderCurrentQuestion();
+          scrollQuizArenaTop();
+        }
+        if (currentView === "bank" && typeof renderBankList === "function") {
+          renderBankList();
+        }
+        showToast("已撤销，题目已恢复");
+      }
+    );
+  }
+
+  function initV27HiddenFeatures() {
+    const hideBtn = document.getElementById("btnHideQuestion");
+    if (hideBtn && !hideBtn.dataset.v27Bound) {
+      hideBtn.dataset.v27Bound = "1";
+      hideBtn.addEventListener("click", () => hideCurrentQuizQuestion());
+    }
+  }
+// === KAING_UI_V27_END ===
 
 // ==================== 启动 ====================
   function init() {

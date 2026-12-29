@@ -4182,3 +4182,141 @@ textarea {
   }
 }
 /* === KAING_UI_V26_END === */
+
+/* === KAING_UI_V27_START === */
+/* =====================================================================
+ * 全七科 v2.8：顶部已隐藏直达胶囊 + 单题放回 + 刷题中一键隐藏跳过
+ * ===================================================================== */
+
+/* 1. 答题顶栏「隐藏」轻量按钮（与收藏对称，克制防误触） */
+.btn-hide-q {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-muted);
+}
+
+.btn-hide-q:hover {
+  color: var(--accent);
+}
+
+.btn-hide-q .hide-icon {
+  font-size: 0.9em;
+  line-height: 1;
+}
+
+/* 2. 错题本顶部快筛条「已隐藏」胶囊 */
+.bqs-chip.is-hidden-chip {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--amber) 45%, var(--border));
+  background: color-mix(in srgb, var(--amber) 8%, var(--surface-soft));
+  color: var(--amber);
+}
+
+.bqs-chip.is-hidden-chip:hover {
+  border-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 14%, var(--surface));
+  color: var(--amber);
+}
+
+.bqs-chip.is-hidden-chip.active {
+  border-style: solid;
+  border-color: var(--amber);
+  background: var(--amber);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .bqs-chip.is-hidden-chip.active {
+  color: #16181a;
+}
+
+/* 3. 已隐藏列表顶部快捷恢复条（无需滑到底部） */
+.bank-hidden-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--amber) 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--amber) 32%, transparent);
+}
+
+.bhtb-info {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.bhtb-info strong {
+  color: var(--amber);
+}
+
+.bhtb-acts,
+.bhb-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* 4. 已隐藏题卡状态眉标与「↺ 放回题库」主操作 */
+.b-status.is-hidden-item {
+  color: var(--amber);
+}
+
+.bank-act-link.is-restore {
+  color: var(--accent);
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+}
+
+.bank-act-link.is-restore:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* 5. 精修撤销 Toast：防按钮文字竖折与多行椭圆变形 */
+.toast {
+  border-radius: 14px;
+  max-width: min(92vw, 440px);
+  padding: 10px 14px;
+  line-height: 1.45;
+}
+
+.toast-undo-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  /* 手机端顶栏「隐藏」用极简清晰文字，避免与选项排除法 ⊘ 混淆 */
+  .btn-hide-q {
+    padding: 5px 7px;
+    font-size: 0.78rem;
+  }
+
+  .btn-hide-q .hide-icon {
+    display: none;
+  }
+
+  .bank-hidden-top-bar {
+    padding: 9px 11px;
+    gap: 8px;
+  }
+
+  .bhtb-info {
+    font-size: 0.8rem;
+  }
+
+  .bhtb-acts {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+/* === KAING_UI_V27_END === */
