@@ -30,10 +30,13 @@
   setTimeout(finishHydrating, 3800);
 
   window.__KAING_IS_OWNER = false;
+  window.__KAING_CAN_CLOUD_SYNC = false;
   window.__KAING_OWNER_SYNC_ENDPOINT = "";
+  window.__KAING_BUYER_SYNC_KEY = "";
   window.__KAING_LICENSE_STATE = {
     unlocked: false,
     owner: false,
+    cloudSync: false,
     tier: "demo",
     tail: "",
     label: "免费试刷版",
@@ -508,14 +511,21 @@
       } else {
         localStorage.removeItem(SUBJECT_CODE_KEY);
       }
+      localStorage.removeItem("kaing_buyer_cloud_meta_v1");
     } catch (_) {}
   }
 
-  function applyOwnerVsBuyerDomVisibility(isOwner) {
-    const ownerOnlyIds = ["btnOpenCloudSync", "btnBankCloudSync", "btnExportJson", "btnExportBankJs"];
+  function applyOwnerVsBuyerDomVisibility(isOwner, canCloudSync) {
+    const ownerOnlyIds = ["btnExportJson", "btnExportBankJs"];
     ownerOnlyIds.forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle("hidden", !isOwner);
+    });
+    const cloudIds = ["btnOpenCloudSync", "btnBankCloudSync"];
+    const showCloud = Boolean(isOwner || canCloudSync);
+    cloudIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", !showCloud);
     });
     const importInput = document.getElementById("inputImportJson");
     if (importInput) {
@@ -666,6 +676,17 @@
             </div>
           </div>
 
+          <div class="gate-transfer-box" id="gateTransferBox">
+            <div class="gate-rules-head">跨设备 / 微信进度搬家（免下载文件）</div>
+            <p class="muted small" style="margin:0; line-height:1.5;">
+              在微信里刷了题想换到手机浏览器或电脑？一键复制<strong>本科进度口令</strong>发给微信「文件传输助手」，到另一端粘贴即可 5 秒无损合并；换端时重输原激活码即可恢复授权。<a href="/" style="color:var(--accent); font-weight:600; text-decoration:underline;">去总门户一次性搬家全 ${totalN} 科 →</a>
+            </p>
+            <div class="gate-transfer-acts">
+              <button type="button" class="btn btn-outline btn-sm" id="gateBtnCopySyncCode">📋 复制本科进度口令</button>
+              <button type="button" class="btn btn-outline btn-sm" id="gateBtnPasteSyncCode">📥 粘贴口令恢复</button>
+            </div>
+          </div>
+
           <div class="gate-rules-box" id="gateRulesBox">
             <div class="gate-rules-head">开通方案、明码标价与使用规则</div>
             ${priceStripHtml}
@@ -743,6 +764,31 @@
     const cancelLogoutBtn = backdrop.querySelector("#gateBtnCancelLogout");
     const confirmLogoutBtn = backdrop.querySelector("#gateBtnConfirmLogout");
     const copyWxBtn = backdrop.querySelector("#gateBtnCopyWx");
+    const copySyncBtn = backdrop.querySelector("#gateBtnCopySyncCode");
+    const pasteSyncBtn = backdrop.querySelector("#gateBtnPasteSyncCode");
+
+    if (copySyncBtn) {
+      copySyncBtn.addEventListener("click", () => {
+        backdrop.classList.add("hidden");
+        if (typeof window.__KAING_OPEN_SYNC_MODAL === "function") {
+          window.__KAING_OPEN_SYNC_MODAL("export");
+        } else {
+          const fallback = document.getElementById("btnCopySyncCode");
+          if (fallback) fallback.click();
+        }
+      });
+    }
+    if (pasteSyncBtn) {
+      pasteSyncBtn.addEventListener("click", () => {
+        backdrop.classList.add("hidden");
+        if (typeof window.__KAING_OPEN_SYNC_MODAL === "function") {
+          window.__KAING_OPEN_SYNC_MODAL("import");
+        } else {
+          const fallback = document.getElementById("btnPasteSyncCode");
+          if (fallback) fallback.click();
+        }
+      });
+    }
 
     visBtn.addEventListener("click", () => {
       const isPwd = inputEl.type === "password";
@@ -835,6 +881,7 @@
         successMeta.innerHTML = `
           <div class="gate-status-row"><span class="gate-status-label">授权类型</span><span class="gate-status-val">${escapeHtml(env.label || "已授权版")}</span></div>
           <div class="gate-status-row"><span class="gate-status-label">覆盖范围</span><span class="gate-status-val">${escapeHtml(scopeDesc)}</span></div>
+          <div class="gate-status-row"><span class="gate-status-label">跨端同步</span><span class="gate-status-val">${(env.owner || env.cloudSync) ? "☁ 已开通自动云同步（免设口令）" : "支持微信进度口令 5 秒搬家"}</span></div>
           <div class="gate-status-row"><span class="gate-status-label">有效期</span><span class="gate-status-val">${escapeHtml(env.exp || "长期有效")}</span></div>
           <div class="gate-status-row"><span class="gate-status-label">激活日期</span><span class="gate-status-val">${escapeHtml(todayStr)}</span></div>
           ${!env.owner && env.tail ? `<div class="gate-status-row"><span class="gate-status-label">防泄露编号</span><span class="gate-status-val">#${escapeHtml(env.tail)}</span></div>` : ""}
@@ -912,6 +959,7 @@
       statusCard.classList.remove("hidden");
       statusCard.innerHTML = `
         <div class="gate-status-row"><span class="gate-status-label">授权类型</span><span class="gate-status-val">${escapeHtml(st.label)}</span></div>
+        <div class="gate-status-row"><span class="gate-status-label">跨端同步</span><span class="gate-status-val">${st.cloudSync ? "☁ 已开通手机↔电脑自动云同步" : "进度口令 5 秒搬家（7科包自带云同步）"}</span></div>
         ${!st.owner && st.tail ? `<div class="gate-status-row"><span class="gate-status-label">授权编号</span><span class="gate-status-val">#${escapeHtml(st.tail)}</span></div>` : ""}
         <div class="gate-status-row"><span class="gate-status-label">有效期</span><span class="gate-status-val">${escapeHtml(st.exp || "长期有效")}</span></div>
       `;
@@ -1073,12 +1121,22 @@
       footer.innerHTML = `
         <span>${escapeHtml(leftText)}</span>
         <span class="gate-footer-links">
+          <button type="button" class="gate-footer-link" id="btnFooterSyncTransfer">跨端搬家</button>
+          <span aria-hidden="true">·</span>
           <button type="button" class="gate-footer-link" id="btnFooterChangelog">更新日志 · ${escapeHtml(bankUpdated)}</button>
           <span aria-hidden="true">·</span>
           <button type="button" class="gate-footer-link" id="btnFooterManageLicense">${st.unlocked ? "管理授权" : "输入激活码"}</button>
         </span>
       `;
       document.body.appendChild(footer);
+      footer.querySelector("#btnFooterSyncTransfer").addEventListener("click", () => {
+        if (typeof window.__KAING_OPEN_SYNC_MODAL === "function") {
+          window.__KAING_OPEN_SYNC_MODAL("export");
+        } else {
+          const fallback = document.getElementById("btnCopySyncCode");
+          if (fallback) fallback.click();
+        }
+      });
       footer.querySelector("#btnFooterManageLicense").addEventListener("click", () => openLicenseModal());
       footer.querySelector("#btnFooterChangelog").addEventListener("click", () => openChangelogModal());
     }
@@ -1242,12 +1300,17 @@
 
           if (unlockedRes) {
             const env = unlockedRes.envelope;
+            const isOwner = Boolean(env.owner);
+            const canCloudSync = Boolean(isOwner || (env.cloudSync && env.syncEndpoint && env.syncKey));
             window[CFG.bankVar] = unlockedRes.bank;
-            window.__KAING_IS_OWNER = Boolean(env.owner);
-            window.__KAING_OWNER_SYNC_ENDPOINT = env.owner && env.syncEndpoint ? env.syncEndpoint : "";
+            window.__KAING_IS_OWNER = isOwner;
+            window.__KAING_CAN_CLOUD_SYNC = canCloudSync;
+            window.__KAING_OWNER_SYNC_ENDPOINT = canCloudSync && env.syncEndpoint ? env.syncEndpoint : "";
+            window.__KAING_BUYER_SYNC_KEY = !isOwner && canCloudSync && env.syncKey ? env.syncKey : "";
             window.__KAING_LICENSE_STATE = {
               unlocked: true,
-              owner: Boolean(env.owner),
+              owner: isOwner,
+              cloudSync: canCloudSync,
               tier: env.tier || "single",
               tail: env.tail || "",
               label: env.label || "已授权版",
@@ -1278,7 +1341,7 @@
         } catch (_) {}
       }
     } finally {
-      applyOwnerVsBuyerDomVisibility(window.__KAING_IS_OWNER);
+      applyOwnerVsBuyerDomVisibility(window.__KAING_IS_OWNER, window.__KAING_CAN_CLOUD_SYNC);
       injectGateUi({ statusNotice, hasOtherSubjectCode, networkRetryMode });
       loadAppScript();
       if (overlayCtrl) overlayCtrl.destroy();

@@ -231,6 +231,29 @@
   gap: 8px;
 }
 
+.gate-transfer-box {
+  padding: 11px 13px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--accent-soft, var(--surface-soft));
+  border: 1px solid var(--accent-border, var(--border));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gate-transfer-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gate-transfer-acts .btn {
+  flex: 1;
+  min-width: 132px;
+  justify-content: center;
+}
+
 .gate-rules-head {
   font-size: 0.8rem;
   font-weight: 700;
@@ -628,5 +651,27 @@ html.kaing-hydrating #btnStartQuiz {
     bottom: calc(64px + env(safe-area-inset-bottom));
     right: 10px;
     font-size: 0.66rem;
+  }
+  /* 390px 手机端同时存在授权尾号与云同步按钮时自动收紧间距，保证左侧学科标题完整不裁切 */
+  .topbar-actions {
+    gap: 4px !important;
+  }
+  .topbar-actions .gate-top-btn {
+    padding: 4px 6px;
+    font-size: 0.71rem;
+    gap: 3px;
+  }
+  .topbar-actions .gate-status-dot {
+    width: 6px;
+    height: 6px;
+  }
+  .topbar-actions .cloud-btn {
+    padding: 4px 6px;
+    font-size: 0.71rem;
+    gap: 3px;
+  }
+  .topbar-actions .subject-btn {
+    padding: 4px 7px;
+    font-size: 0.74rem;
   }
 }

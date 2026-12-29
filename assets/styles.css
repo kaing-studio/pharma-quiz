@@ -4320,3 +4320,124 @@ textarea {
   }
 }
 /* === KAING_UI_V27_END === */
+
+/* === KAING_UI_V29_START === */
+/* v2.9 微信压缩进度口令弹窗 & 付费买家免口令自动云同步面板 */
+.v29-sync-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-sm, 9px);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.v29-sync-tab {
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 7px 10px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
+}
+
+.v29-sync-tab.active {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+.v29-wx-banner {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--amber-soft, #fdf3e4);
+  border: 1px solid color-mix(in srgb, var(--amber, #b46d12) 34%, transparent);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.52;
+}
+
+.v29-wx-banner strong {
+  color: var(--amber, #b46d12);
+}
+
+.v29-sync-meta {
+  font-size: 0.77rem;
+  color: var(--green, #257a4b);
+  background: var(--green-soft, #e8f5ee);
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-weight: 600;
+}
+
+#syncCodeInput {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  word-break: break-all;
+}
+
+/* 付费买家云同步专属精简视图：自动隐藏站长口令输入区，绝不泄露内部空间 Key */
+#cloudSyncModal.is-buyer-cloud-mode .modal-body > p,
+#cloudSyncModal.is-buyer-cloud-mode .modal-body > label.field,
+#cloudSyncModal.is-buyer-cloud-mode .modal-body > label.checkbox-inline,
+#cloudSyncModal.is-buyer-cloud-mode .modal-body > #cloudSyncStatusBox,
+#cloudSyncModal.is-buyer-cloud-mode .modal-body > .cloud-scope-note,
+#cloudSyncModal.is-buyer-cloud-mode #cloudNewSpaceConfirm,
+#cloudSyncModal.is-buyer-cloud-mode #cloudDisconnectConfirm,
+#cloudSyncModal.is-buyer-cloud-mode #btnDisconnectCloud {
+  display: none !important;
+}
+
+.v29-buyer-cloud {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.v29-buyer-hero {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm, 9px);
+  background: var(--green-soft, #e8f5ee);
+  border: 1px solid color-mix(in srgb, var(--green, #257a4b) 35%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.v29-buyer-badge {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--green, #257a4b);
+}
+
+.v29-buyer-desc {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.54;
+}
+
+.v29-buyer-offline-row {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.v29-buyer-offline-btns {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.v29-buyer-offline-btns .btn {
+  justify-content: center;
+}
+/* === KAING_UI_V29_END === */

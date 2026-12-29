@@ -100,6 +100,9 @@
       if (!options.skipCloud && state.cloudSync && state.cloudSync.key && state.cloudSync.auto) {
         scheduleAutoCloudSync();
       }
+      if (!options.skipCloud && typeof scheduleV29BuyerCloudSync === "function") {
+        scheduleV29BuyerCloudSync();
+      }
     } catch (err) {
       showToast("本地保存失败，请检查浏览器存储权限");
       console.error(err);
@@ -810,6 +813,7 @@
 
   function hydrateSharedCloudKeyOnBoot() {
     if (!CLOUD_SYNC_ENDPOINT) return;
+    if (!window.__KAING_IS_OWNER && window.__KAING_BUYER_SYNC_KEY) return;
     // 规范化本科历史残留口令（含前后空格或大写）
     if (state.cloudSync && state.cloudSync.key) {
       const norm = normalizeCloudKey(state.cloudSync.key);
@@ -850,6 +854,7 @@
   }
 
   async function handleV2CloudSaveClick() {
+    if (typeof isBuyerCloudModeV29 === "function" && isBuyerCloudModeV29()) { return syncV29BuyerCloudNow(); }
     if (!CLOUD_SYNC_ENDPOINT) {
       showToast("当前版本请使用「离线同步码」或总门户纯进度备份迁移学习进度");
       return;
@@ -2157,6 +2162,7 @@
 
   function showQuizSummary() {
     stopExamTimer();
+    if (typeof flushV29BuyerCloudSync === "function") flushV29BuyerCloudSync(false);
     if (quizSession && !quizSession.durationMs) {
       const originIsExam = quizSession.originMode === "exam";
       quizSession.durationMs = originIsExam && quizSession.totalSec
@@ -3015,6 +3021,7 @@
   }
 
   function updateCloudIndicator(mode = "idle", detailMsg = "") {
+    if (typeof isBuyerCloudModeV29 === "function" && isBuyerCloudModeV29()) { updateV29BuyerCloudIndicator(mode, detailMsg); return; }
     const btn = document.getElementById("btnOpenCloudSync");
     const txt = document.getElementById("cloudBtnText");
     const box = document.getElementById("cloudSyncStatusBox");
@@ -3096,7 +3103,7 @@
 
   async function syncWithCloud({ silent = false, passphraseOverride = null } = {}) {
     if (!CLOUD_SYNC_ENDPOINT) {
-      if (!silent) showToast("当前版本请使用「离线同步码」跨设备迁移学习进度");
+      if (!silent) showToast("当前版本请使用「进度口令」跨设备迁移学习进度");
       return false;
     }
     const key = normalizeCloudKey(passphraseOverride !== null ? passphraseOverride : (state.cloudSync && state.cloudSync.key) || "");
@@ -3175,6 +3182,11 @@
   }
 
   function openCloudSyncModal() {
+    if (typeof isBuyerCloudModeV29 === "function" && isBuyerCloudModeV29()) { openV29BuyerCloudModal(); return; }
+    const _cm = document.getElementById("cloudSyncModal");
+    if (_cm) _cm.classList.remove("is-buyer-cloud-mode");
+    const _bp = document.getElementById("buyerCloudPanel");
+    if (_bp) _bp.classList.add("hidden");
     const input = document.getElementById("cloudPassphraseInput");
     const autoToggle = document.getElementById("cloudAutoSyncToggle");
     input.value = (state.cloudSync && state.cloudSync.key) || "";
@@ -3269,6 +3281,7 @@
   }
 
   function openSyncModal(mode) {
+    if (typeof openV29SyncModal === "function") { openV29SyncModal(mode); return; }
     syncModalMode = mode;
     const title = document.getElementById("syncModalTitle");
     const desc = document.getElementById("syncModalDesc");
@@ -3671,29 +3684,7 @@
       if (e.target.id === "syncModal") closeSyncModal();
     });
     document.getElementById("btnConfirmSyncAction").addEventListener("click", () => {
-      const input = document.getElementById("syncCodeInput");
-      if (syncModalMode === "export") {
-        input.select();
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(input.value)
-            .then(() => showToast("同步码已复制！"))
-            .catch(() => {
-              document.execCommand("copy");
-              showToast("同步码已复制！");
-            });
-        } else {
-          document.execCommand("copy");
-          showToast("同步码已复制！");
-        }
-      } else {
-        try {
-          const count = mergeSyncCode(input.value);
-          closeSyncModal();
-          showToast(`进度合并成功，共更新 ${count} 条掌握度记录！`);
-        } catch (err) {
-          showToast(err.message || "同步码无效，请完整复制后重试");
-        }
-      }
+      handleV29SyncConfirmClick();
     });
     document.getElementById("btnExportJson").addEventListener("click", exportJsonBackup);
     document.getElementById("btnExportBankJs").addEventListener("click", exportBankJsFile);
@@ -4603,6 +4594,7 @@ let _v26SummaryFilter = "wrong";
     populateChapterSelects();
     bindEvents();
     initV26MobileEnhancements();
+    initV29SyncFeatures();
     renderDashboard();
     renderResumeBanners();
     updateQuizMatchPreview();
@@ -4611,7 +4603,720 @@ let _v26SummaryFilter = "wrong";
     if (state.cloudSync && state.cloudSync.key && state.cloudSync.auto) {
       syncWithCloud({ silent: true });
     }
+  }// === KAING_UI_V29_START ===
+// ==================== v2.9 微信压缩进度口令 + 付费买家免口令节流云同步 ====================
+  const V29_STATUS_LIST = ["untested", "weak", "learning", "mastered"];
+  const V29_BUYER_AUTO_KEY = "kaing_buyer_cloud_auto_v1";
+  const V29_BUYER_META_KEY = "kaing_buyer_cloud_meta_v1";
+  const V29_SUB_NAMES = {
+    pharma: "药理学",
+    pathophys: "病理生理学",
+    genetics: "医学遗传学",
+    anatomy: "断层解剖学",
+    xigai: "习概",
+    preventive: "预防医学",
+    healthlaw: "卫生法规"
+  };
+
+  let _v29BuyerSyncTimer = null;
+  let _v29BuyerDirty = false;
+  let _v29BuyerLastManualAt = 0;
+  let _v29BuyerLastSyncAt = 0;
+  let _v29ExportCodeCache = "";
+
+  function isWeChatBrowserV29() {
+    return /MicroMessenger/i.test((typeof navigator !== "undefined" && navigator.userAgent) || "");
   }
+
+  function isBuyerCloudModeV29() {
+    return Boolean(
+      !window.__KAING_IS_OWNER &&
+      window.__KAING_BUYER_SYNC_KEY &&
+      typeof CLOUD_SYNC_ENDPOINT === "string" &&
+      CLOUD_SYNC_ENDPOINT
+    );
+  }
+
+  function getBuyerAutoSyncEnabledV29() {
+    try {
+      const v = localStorage.getItem(V29_BUYER_AUTO_KEY);
+      return v === null ? true : v !== "0";
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function setBuyerAutoSyncEnabledV29(on) {
+    try {
+      localStorage.setItem(V29_BUYER_AUTO_KEY, on ? "1" : "0");
+    } catch (_) {}
+  }
+
+  function recordBuyerCloudMetaV29(progCount, favCount, ts) {
+    try {
+      const raw = localStorage.getItem(V29_BUYER_META_KEY);
+      const meta = raw ? JSON.parse(raw) : { subjects: {} };
+      if (!meta.subjects || typeof meta.subjects !== "object") meta.subjects = {};
+      const st = window.__KAING_LICENSE_STATE || {};
+      meta.tail = st.tail || "";
+      meta.label = st.label || "已开通云同步";
+      meta.updatedAt = ts || Date.now();
+      meta.subjects[V2_SUBJECT_ID] = {
+        count: progCount,
+        favCount,
+        lastSyncAt: ts || Date.now()
+      };
+      localStorage.setItem(V29_BUYER_META_KEY, JSON.stringify(meta));
+    } catch (_) {}
+  }
+
+  // ---------- 二进制与 gzip 编解码工具（支持现代手机/微信 + 老设备无压缩平滑降级） ----------
+  function bytesToBase64UrlV29(u8) {
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < u8.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+    }
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+
+  function base64UrlToBytesV29(b64u) {
+    let s = String(b64u || "").replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function gzipTextToB64UrlV29(text) {
+    const raw = new TextEncoder().encode(text);
+    if (typeof CompressionStream === "function" && typeof Response === "function") {
+      try {
+        const stream = new Response(raw).body.pipeThrough(new CompressionStream("gzip"));
+        const buf = await new Response(stream).arrayBuffer();
+        return { compressed: true, data: bytesToBase64UrlV29(new Uint8Array(buf)) };
+      } catch (_) {}
+    }
+    return { compressed: false, data: bytesToBase64UrlV29(raw) };
+  }
+
+  async function gunzipB64UrlToTextV29(b64u, compressed) {
+    const bytes = base64UrlToBytesV29(b64u);
+    if (!compressed) return new TextDecoder().decode(bytes);
+    if (typeof DecompressionStream !== "function" || typeof Response !== "function") {
+      throw new Error("当前浏览器版本较旧暂不支持解压，请升级微信或换用手机默认浏览器导入");
+    }
+    const stream = new Response(bytes).body.pipeThrough(new DecompressionStream("gzip"));
+    const buf = await new Response(stream).arrayBuffer();
+    return new TextDecoder().decode(new Uint8Array(buf));
+  }
+
+  // ---------- 紧凑进度打包与还原（严格仅含学习进度/收藏/隐藏/打卡/自录题，0 题库明文、0 激活码） ----------
+  function packCompactSubjectV29() {
+    const pOut = {};
+    Object.entries(state.progress || {}).forEach(([qid, rec]) => {
+      if (!rec || typeof rec !== "object") return;
+      const stIdx = Math.max(0, V29_STATUS_LIST.indexOf(rec.status || "untested"));
+      const streak = Number(rec.streak || 0) || 0;
+      const cc = Number(rec.correctCount || 0) || 0;
+      const wc = Number(rec.wrongCount || 0) || 0;
+      const lastSec = rec.lastTestedAt ? Math.floor(Number(rec.lastTestedAt) / 1000) : 0;
+      const nextSec = rec.nextReviewAt ? Math.floor(Number(rec.nextReviewAt) / 1000) : 0;
+      const tags = Array.isArray(rec.mistakeTags) ? rec.mistakeTags.filter(Boolean) : [];
+      const note = rec.note ? String(rec.note).trim() : "";
+      const row = [stIdx, streak, cc, wc, lastSec, nextSec];
+      if (note) {
+        row.push(tags, note);
+      } else if (tags.length > 0) {
+        row.push(tags);
+      }
+      pOut[qid] = row;
+    });
+
+    const fOut = [];
+    Object.entries(normalizeFavoritesMap(state.favorites)).forEach(([qid, entry]) => {
+      if (!qid || !entry) return;
+      if (entry.v || entry.t) {
+        fOut.push([qid, entry.v ? 1 : 0, entry.t ? Math.floor(Number(entry.t) / 1000) : 0]);
+      }
+    });
+
+    const dyOut = {};
+    Object.entries(state.daily || {}).forEach(([day, val]) => {
+      if (!val || typeof val !== "object") return;
+      const t = Number(val.total) || 0;
+      const c = Number(val.correct) || 0;
+      if (t > 0 || c > 0) dyOut[day] = [t, c];
+    });
+
+    const pureCustom = (state.customItems || []).filter(
+      (it) => it && it.id !== FAVORITES_META_ID && !String(it.id || "").startsWith(FAVORITE_ITEM_PREFIX) && it.kind !== "meta"
+    );
+
+    const payload = {
+      v: 2,
+      s: V2_SUBJECT_ID,
+      t: Math.floor(Date.now() / 1000),
+      p: pOut
+    };
+    if (fOut.length > 0) payload.f = fOut;
+    if (Array.isArray(state.deletedIds) && state.deletedIds.length > 0) payload.d = state.deletedIds;
+    if (Object.keys(dyOut).length > 0) payload.dy = dyOut;
+    if (pureCustom.length > 0) payload.c = pureCustom;
+    return payload;
+  }
+
+  function unpackCompactProgressMapV29(pMap) {
+    const out = {};
+    if (!pMap || typeof pMap !== "object") return out;
+    Object.entries(pMap).forEach(([qid, raw]) => {
+      if (Array.isArray(raw)) {
+        const lastSec = Number(raw[4] || 0);
+        const nextSec = Number(raw[5] || 0);
+        out[qid] = {
+          status: V29_STATUS_LIST[Number(raw[0]) || 0] || "untested",
+          streak: Number(raw[1] || 0) || 0,
+          correctCount: Number(raw[2] || 0) || 0,
+          wrongCount: Number(raw[3] || 0) || 0,
+          lastTestedAt: lastSec ? lastSec * 1000 : null,
+          nextReviewAt: nextSec ? nextSec * 1000 : null,
+          mistakeTags: Array.isArray(raw[6]) ? raw[6] : [],
+          note: typeof raw[7] === "string" ? raw[7] : ""
+        };
+      } else if (raw && typeof raw === "object") {
+        out[qid] = raw;
+      }
+    });
+    return out;
+  }
+
+  function unpackCompactFavoritesV29(fRaw) {
+    const out = {};
+    if (Array.isArray(fRaw)) {
+      fRaw.forEach((row) => {
+        if (!Array.isArray(row) || !row[0]) return;
+        out[row[0]] = { v: Boolean(row[1]), t: Number(row[2] || 0) * 1000 };
+      });
+    } else if (fRaw && typeof fRaw === "object") {
+      return normalizeFavoritesMap(fRaw);
+    }
+    return out;
+  }
+
+  function unpackCompactDailyV29(dyRaw) {
+    const out = {};
+    if (!dyRaw || typeof dyRaw !== "object") return out;
+    Object.entries(dyRaw).forEach(([day, val]) => {
+      if (Array.isArray(val)) {
+        out[day] = { total: Number(val[0]) || 0, correct: Number(val[1]) || 0 };
+      } else if (val && typeof val === "object") {
+        out[day] = { total: Number(val.total) || 0, correct: Number(val.correct) || 0 };
+      }
+    });
+    return out;
+  }
+
+  function mergeSubjectPayloadV29(subData) {
+    let mergedProgress = 0;
+    const incProg = unpackCompactProgressMapV29(subData.p || subData.progress);
+    Object.entries(incProg).forEach(([id, incoming]) => {
+      if (!incoming || typeof incoming !== "object") return;
+      const cur = state.progress[id];
+      if (!cur || (Number(incoming.lastTestedAt || 0) >= Number(cur.lastTestedAt || 0))) {
+        state.progress[id] = {
+          ...cur,
+          ...incoming,
+          note: (incoming.note && String(incoming.note).trim()) ? incoming.note : ((cur && cur.note) || ""),
+          mistakeTags: (Array.isArray(incoming.mistakeTags) && incoming.mistakeTags.length)
+            ? incoming.mistakeTags
+            : ((cur && cur.mistakeTags) || [])
+        };
+        mergedProgress += 1;
+      }
+    });
+
+    const incFav = unpackCompactFavoritesV29(subData.f || subData.favorites);
+    if (Object.keys(incFav).length > 0) {
+      state.favorites = mergeFavoritesMap(state.favorites, incFav);
+    }
+
+    if (Array.isArray(subData.c)) {
+      subData.c.forEach((it) => {
+        if (!it || !it.id || !it.kind) return;
+        const idx = state.customItems.findIndex((x) => x.id === it.id);
+        if (idx >= 0) state.customItems[idx] = it;
+        else state.customItems.push(it);
+      });
+    }
+
+    if (Array.isArray(subData.d || subData.deletedIds)) {
+      state.deletedIds = Array.from(new Set([...(state.deletedIds || []), ...(subData.d || subData.deletedIds)]));
+    }
+
+    const incDaily = unpackCompactDailyV29(subData.dy || subData.daily);
+    if (Object.keys(incDaily).length > 0) {
+      if (!state.daily || typeof state.daily !== "object") state.daily = {};
+      Object.entries(incDaily).forEach(([day, val]) => {
+        const prev = state.daily[day] || { total: 0, correct: 0 };
+        state.daily[day] = {
+          total: Math.max(Number(prev.total) || 0, Number(val.total) || 0),
+          correct: Math.max(Number(prev.correct) || 0, Number(val.correct) || 0)
+        };
+      });
+    }
+
+    saveState();
+    populateChapterSelects();
+    if (typeof syncEditionControls === "function") syncEditionControls();
+    renderDashboard();
+    renderBankList();
+    if (isBuyerCloudModeV29() && getBuyerAutoSyncEnabledV29()) {
+      flushV29BuyerCloudSync(false);
+    }
+    return mergedProgress;
+  }
+
+  async function buildSyncCodeV29() {
+    const payload = packCompactSubjectV29();
+    const jsonStr = JSON.stringify(payload);
+    const { compressed, data } = await gzipTextToB64UrlV29(jsonStr);
+    const prefix = compressed ? `KAING_S2:${V2_SUBJECT_ID}:` : `KAING_S2P:${V2_SUBJECT_ID}:`;
+    return {
+      code: prefix + data,
+      compressed,
+      recordCount: Object.keys(payload.p || {}).length,
+      favCount: (payload.f || []).filter((x) => x[1]).length
+    };
+  }
+
+  async function mergeSyncCodeV29(rawText) {
+    const compactText = String(rawText || "").replace(/\s+/g, "");
+    if (!compactText) throw new Error("请先粘贴另一台设备复制的进度口令");
+
+    // 自动容错提取（即便用户误连微信聊天的前后说明一起复制也能精准提取口令）
+    const tokenMatch = compactText.match(/(KAING_ALL_V2P?:[A-Za-z0-9_-]+|KAING_S2P?:[a-z0-9_-]+:[A-Za-z0-9_-]+|[A-Z]+_SYNC_V1:[A-Za-z0-9+/=_-]+)/);
+    const token = tokenMatch ? tokenMatch[1] : compactText;
+
+    // 1. 全科总门户压缩口令（自动抽出本科那份！）
+    if (token.startsWith("KAING_ALL_V2:") || token.startsWith("KAING_ALL_V2P:")) {
+      const compressed = token.startsWith("KAING_ALL_V2:");
+      const body = token.slice(compressed ? "KAING_ALL_V2:".length : "KAING_ALL_V2P:".length);
+      const parsed = JSON.parse(await gunzipB64UrlToTextV29(body, compressed));
+      const subData = parsed && parsed.subs && parsed.subs[V2_SUBJECT_ID];
+      if (!subData) {
+        throw new Error(`这份全科口令中暂无「${V29_SUB_NAMES[V2_SUBJECT_ID] || "本科目"}」的记录（可去总门户一次性恢复全部科目）`);
+      }
+      return mergeSubjectPayloadV29(subData);
+    }
+
+    // 2. 单科 V2 压缩/紧凑口令
+    if (token.startsWith("KAING_S2:") || token.startsWith("KAING_S2P:")) {
+      const compressed = token.startsWith("KAING_S2:");
+      const rest = token.slice(compressed ? "KAING_S2:".length : "KAING_S2P:".length);
+      const colonIdx = rest.indexOf(":");
+      if (colonIdx <= 0) throw new Error("进度口令不完整，请回到原设备重新完整复制");
+      const subId = rest.slice(0, colonIdx);
+      const body = rest.slice(colonIdx + 1);
+      if (subId !== V2_SUBJECT_ID) {
+        const targetName = V29_SUB_NAMES[subId] || subId;
+        throw new Error(`这是「${targetName}」的进度口令，请切到「${targetName}」或总门户中粘贴恢复`);
+      }
+      const parsed = JSON.parse(await gunzipB64UrlToTextV29(body, compressed));
+      return mergeSubjectPayloadV29(parsed);
+    }
+
+    // 3. 向后兼容旧版 V1 同步码
+    if (token.startsWith(SYNC_PREFIX)) {
+      return mergeSyncCode(token);
+    }
+
+    throw new Error("未识别到有效的进度口令，请确认已完整复制（支持 KAING_S2 / KAING_ALL_V2 / 旧版同步码）");
+  }
+
+  function copyTextReliableV29(text, textareaEl) {
+    const fallbackCopy = () => {
+      try {
+        if (textareaEl) {
+          textareaEl.focus();
+          textareaEl.select();
+          textareaEl.setSelectionRange(0, text.length);
+        }
+        return document.execCommand("copy");
+      } catch (_) {
+        return false;
+      }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(
+        () => true,
+        () => fallbackCopy()
+      );
+    }
+    return Promise.resolve(fallbackCopy());
+  }
+
+  async function openV29SyncModal(mode = "export") {
+    syncModalMode = mode === "import" ? "import" : "export";
+    const modal = document.getElementById("syncModal");
+    const title = document.getElementById("syncModalTitle");
+    const desc = document.getElementById("syncModalDesc");
+    const wxHint = document.getElementById("syncWxHint");
+    const metaEl = document.getElementById("syncCodeMeta");
+    const input = document.getElementById("syncCodeInput");
+    const btn = document.getElementById("btnConfirmSyncAction");
+    if (!modal || !input || !btn) return;
+
+    document.querySelectorAll("#syncModalTabs .v29-sync-tab").forEach((t) => {
+      t.classList.toggle("active", t.dataset.syncTab === syncModalMode);
+    });
+
+    if (wxHint) {
+      if (isWeChatBrowserV29()) {
+        wxHint.classList.remove("hidden");
+        wxHint.innerHTML = syncModalMode === "export"
+          ? "<strong>微信搬家指引：</strong>微信不支持直接下载备份文件。点下方「一键复制进度口令」发给微信「文件传输助手」，然后点右上角 <strong>⋯ → 在浏览器打开</strong>（或去电脑）粘贴即可 5 秒迁移。"
+          : "<strong>提示：</strong>微信缓存与手机浏览器互相独立，粘贴口令后本机进度会立即合并。建议平时在系统浏览器打开刷题更稳。";
+      } else {
+        wxHint.classList.add("hidden");
+      }
+    }
+
+    if (syncModalMode === "export") {
+      title.textContent = "跨端进度搬家（兼容微信）";
+      desc.innerHTML =
+        '复制下方压缩进度口令发给微信<strong>「文件传输助手」</strong>，在手机默认浏览器或电脑端打开本页点「粘贴口令恢复」即可合并进度。<a href="/" style="color:var(--accent);font-weight:600;text-decoration:underline;">去总门户一次搬家全 7 科 →</a>';
+      input.readOnly = true;
+      input.placeholder = "正在生成压缩进度口令...";
+      input.value = "正在打包压缩本科目学习进度...";
+      btn.textContent = "一键复制进度口令";
+      btn.disabled = true;
+      modal.classList.remove("hidden");
+
+      try {
+        const res = await buildSyncCodeV29();
+        _v29ExportCodeCache = res.code;
+        input.value = res.code;
+        btn.disabled = false;
+        if (metaEl) {
+          metaEl.classList.remove("hidden");
+          metaEl.textContent = `${res.compressed ? "已高效压缩" : "兼容编码"} · 共 ${res.recordCount} 条进度、${res.favCount} 收藏 · 约 ${res.code.length} 字（可直接微信发送，不含题库与激活码）`;
+        }
+        setTimeout(() => {
+          try {
+            input.focus();
+            input.select();
+          } catch (_) {}
+        }, 60);
+      } catch (err) {
+        input.value = buildSyncCode();
+        _v29ExportCodeCache = input.value;
+        btn.disabled = false;
+        if (metaEl) metaEl.classList.add("hidden");
+      }
+    } else {
+      title.textContent = "粘贴进度口令恢复 / 合并";
+      desc.textContent = "把在微信或另一台设备复制的进度口令粘贴到下方（同时支持本科口令、总门户全科口令及旧版同步码），按最新答题时间智能合并，不会覆盖更新记录。";
+      input.readOnly = false;
+      input.value = "";
+      input.placeholder = "在此长按粘贴 KAING_S2:... 或 KAING_ALL_V2:... 进度口令";
+      btn.textContent = "立即合并进度";
+      btn.disabled = false;
+      if (metaEl) metaEl.classList.add("hidden");
+      modal.classList.remove("hidden");
+      setTimeout(() => {
+        try { input.focus(); } catch (_) {}
+      }, 60);
+    }
+  }
+
+  async function handleV29SyncConfirmClick() {
+    const input = document.getElementById("syncCodeInput");
+    const btn = document.getElementById("btnConfirmSyncAction");
+    if (!input) return;
+
+    if (syncModalMode === "export") {
+      const code = _v29ExportCodeCache || input.value;
+      if (!code) return;
+      const ok = await copyTextReliableV29(code, input);
+      if (ok) {
+        showToast("进度口令已复制！发给微信「文件传输助手」再到另一端粘贴即可");
+      } else {
+        try {
+          input.focus();
+          input.select();
+          input.setSelectionRange(0, code.length);
+        } catch (_) {}
+        showToast("请长按上方已选中的口令文本，点击「拷贝」即可");
+      }
+      return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = "正在解析合并..."; }
+    try {
+      const count = await mergeSyncCodeV29(input.value);
+      closeSyncModal();
+      showToast(`恢复成功！已智能合并 ${count} 条本科目学习进度`);
+    } catch (err) {
+      showToast((err && err.message) || "进度口令无效，请确认已完整复制后重试");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "立即合并进度"; }
+    }
+  }
+
+  // ---------- 付费买家「免口令自动云同步」（25s 防抖 + 交卷/切后台补偿） ----------
+  function updateV29BuyerCloudIndicator(mode = "idle", detailMsg = "") {
+    const btn = document.getElementById("btnOpenCloudSync");
+    const txt = document.getElementById("cloudBtnText");
+    const box = document.getElementById("buyerCloudStatusBox");
+    const autoOn = getBuyerAutoSyncEnabledV29();
+
+    if (btn) {
+      btn.classList.remove("is-synced", "is-syncing", "is-error");
+      if (mode === "syncing") {
+        btn.classList.add("is-syncing");
+        if (txt) txt.textContent = "同步中";
+      } else if (mode === "error") {
+        btn.classList.add("is-error");
+        if (txt) txt.textContent = "云同步";
+      } else {
+        if (autoOn || _v29BuyerLastSyncAt) btn.classList.add("is-synced");
+        if (txt) txt.textContent = "云同步";
+      }
+    }
+
+    if (box) {
+      box.classList.remove("ok", "err");
+      const count = Object.keys(state.progress || {}).length;
+      const favCount = getStarredCount();
+      if (mode === "syncing") {
+        box.textContent = "正在与云端双向合并本科目进度...";
+      } else if (mode === "error") {
+        box.classList.add("err");
+        box.textContent = detailMsg || "本次未能连上云端（你的本地刷题记录已完整保留，网络恢复后会自动再试）";
+      } else {
+        box.classList.add("ok");
+        const timeText = _v29BuyerLastSyncAt ? ` · 上次同步 ${formatTimeHHMM(_v29BuyerLastSyncAt)}` : "";
+        box.textContent =
+          detailMsg ||
+          `${autoOn ? "自动云同步运行中" : "手动同步模式"} · 本科已跟踪 ${count} 条进度 · 收藏 ${favCount} 题${timeText}`;
+      }
+    }
+  }
+
+  async function syncBuyerCloudV29({ silent = false, useKeepalive = false } = {}) {
+    if (!isBuyerCloudModeV29()) return false;
+    if (isCloudSyncing && !useKeepalive) return false;
+
+    const scopedKey = V2_CLOUD_NS + window.__KAING_BUYER_SYNC_KEY;
+    const pureLocalCustom = (state.customItems || []).filter(
+      (it) => it && it.id !== FAVORITES_META_ID && !String(it.id || "").startsWith(FAVORITE_ITEM_PREFIX) && it.kind !== "meta"
+    );
+    const customWithMeta = [...pureLocalCustom, ...buildFavoriteMetaItems(state.favorites)];
+    const bodyStr = JSON.stringify({
+      key: scopedKey,
+      payload: {
+        progress: state.progress || {},
+        customItems: customWithMeta,
+        deletedIds: state.deletedIds || [],
+        updatedAt: Date.now()
+      }
+    });
+
+    if (useKeepalive) {
+      _v29BuyerDirty = false;
+      try {
+        fetch(CLOUD_SYNC_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: bodyStr,
+          keepalive: true
+        }).catch(() => {});
+      } catch (_) {}
+      return true;
+    }
+
+    isCloudSyncing = true;
+    updateV29BuyerCloudIndicator("syncing");
+
+    try {
+      const resp = await fetch(CLOUD_SYNC_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: bodyStr
+      });
+      const res = await resp.json();
+      if (!resp.ok || !res.ok || !res.data) {
+        throw new Error((res && res.error) || `HTTP ${resp.status}`);
+      }
+
+      const { pureItems, favMap } = extractFavoritesFromCustomItems(res.data.customItems);
+      state.progress = res.data.progress || {};
+      state.favorites = mergeFavoritesMap(state.favorites, favMap);
+      state.customItems = pureItems;
+      state.deletedIds = Array.isArray(res.data.deletedIds) ? res.data.deletedIds : [];
+      _v29BuyerDirty = false;
+      _v29BuyerLastSyncAt = Date.now();
+      saveState({ skipCloud: true });
+      recordBuyerCloudMetaV29(Object.keys(state.progress).length, getStarredCount(), _v29BuyerLastSyncAt);
+
+      populateChapterSelects();
+      if (typeof syncEditionControls === "function") syncEditionControls();
+      renderDashboard();
+      if (currentView === "bank") renderBankList();
+      if (currentView === "quiz") {
+        updateQuizMatchPreview();
+        if (quizSession && !document.getElementById("quizArena").classList.contains("hidden")) {
+          renderCurrentQuestion();
+        }
+      }
+
+      updateV29BuyerCloudIndicator("synced");
+      if (!silent) {
+        showToast(`云端双向同步成功！本科共 ${Object.keys(state.progress).length} 条进度 · 收藏 ${getStarredCount()} 题`);
+      }
+      return true;
+    } catch (err) {
+      console.warn("[buyerCloudSync] failed:", err);
+      updateV29BuyerCloudIndicator("error");
+      if (!silent) showToast("云同步暂未连通，本地进度已安全保存（可稍后再试或用口令搬家）");
+      return false;
+    } finally {
+      isCloudSyncing = false;
+    }
+  }
+
+  function scheduleV29BuyerCloudSync() {
+    if (!isBuyerCloudModeV29() || !getBuyerAutoSyncEnabledV29()) return;
+    _v29BuyerDirty = true;
+    clearTimeout(_v29BuyerSyncTimer);
+    // 买家 25 秒批量防抖，兼顾实时性与免费云函数额度保护
+    _v29BuyerSyncTimer = setTimeout(() => {
+      if (_v29BuyerDirty) syncBuyerCloudV29({ silent: true });
+    }, 25000);
+  }
+
+  function flushV29BuyerCloudSync(useKeepalive = false) {
+    if (!isBuyerCloudModeV29() || !getBuyerAutoSyncEnabledV29() || !_v29BuyerDirty) return;
+    clearTimeout(_v29BuyerSyncTimer);
+    syncBuyerCloudV29({ silent: true, useKeepalive });
+  }
+
+  function openV29BuyerCloudModal() {
+    const modal = document.getElementById("cloudSyncModal");
+    if (!modal) return;
+    modal.classList.add("is-buyer-cloud-mode");
+    const panel = document.getElementById("buyerCloudPanel");
+    if (panel) panel.classList.remove("hidden");
+    const title = document.getElementById("cloudModalTitle");
+    if (title) title.textContent = "专属自动云同步（手机 ↔ 电脑）";
+
+    const st = window.__KAING_LICENSE_STATE || {};
+    const bindEl = document.getElementById("buyerCloudBindText");
+    if (bindEl) {
+      bindEl.innerHTML =
+        `已自动绑定当前授权码 <strong>#${st.tail || "已授权"}</strong>（${st.label || "已开通云同步"}）：手机与电脑只要输入同一个激活码就会自动跨端互通，<strong>无需再记额外同步口令</strong>。`;
+    }
+
+    const autoChk = document.getElementById("buyerCloudAutoToggle");
+    if (autoChk) autoChk.checked = getBuyerAutoSyncEnabledV29();
+
+    const btnNow = document.getElementById("btnCloudSyncNow");
+    if (btnNow) {
+      btnNow.disabled = false;
+      btnNow.textContent = "☁ 立即双向同步";
+    }
+    updateV29BuyerCloudIndicator();
+    modal.classList.remove("hidden");
+  }
+
+  async function syncV29BuyerCloudNow() {
+    const now = Date.now();
+    if (now - _v29BuyerLastManualAt < 3000) {
+      showToast("刚刚同步过啦，请稍等 2 秒再点");
+      return;
+    }
+    _v29BuyerLastManualAt = now;
+    const btnNow = document.getElementById("btnCloudSyncNow");
+    if (btnNow) { btnNow.disabled = true; btnNow.textContent = "正在双向同步..."; }
+    try {
+      await syncBuyerCloudV29({ silent: false });
+    } finally {
+      if (btnNow) { btnNow.disabled = false; btnNow.textContent = "☁ 立即双向同步"; }
+    }
+  }
+
+  let _v29Inited = false;
+  function initV29SyncFeatures() {
+    if (_v29Inited) return;
+    _v29Inited = true;
+    window.__KAING_OPEN_SYNC_MODAL = (mode) => openV29SyncModal(mode);
+
+    const tabsWrap = document.getElementById("syncModalTabs");
+    if (tabsWrap && !tabsWrap.dataset.v29Bound) {
+      tabsWrap.dataset.v29Bound = "1";
+      tabsWrap.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-sync-tab]");
+        if (!btn) return;
+        openV29SyncModal(btn.dataset.syncTab);
+      });
+    }
+
+    const autoChk = document.getElementById("buyerCloudAutoToggle");
+    if (autoChk && !autoChk.dataset.v29Bound) {
+      autoChk.dataset.v29Bound = "1";
+      autoChk.addEventListener("change", () => {
+        setBuyerAutoSyncEnabledV29(autoChk.checked);
+        updateV29BuyerCloudIndicator();
+        showToast(autoChk.checked ? "已开启自动云同步" : "已切为手动云同步（可随时点按钮立即同步）");
+      });
+    }
+
+    const fbCopy = document.getElementById("btnBuyerFallbackCopy");
+    if (fbCopy && !fbCopy.dataset.v29Bound) {
+      fbCopy.dataset.v29Bound = "1";
+      fbCopy.addEventListener("click", () => {
+        closeCloudSyncModal();
+        openV29SyncModal("export");
+      });
+    }
+
+    const fbPaste = document.getElementById("btnBuyerFallbackPaste");
+    if (fbPaste && !fbPaste.dataset.v29Bound) {
+      fbPaste.dataset.v29Bound = "1";
+      fbPaste.addEventListener("click", () => {
+        closeCloudSyncModal();
+        openV29SyncModal("import");
+      });
+    }
+
+    if (isBuyerCloudModeV29()) {
+      updateV29BuyerCloudIndicator();
+      if (getBuyerAutoSyncEnabledV29()) {
+        setTimeout(() => syncBuyerCloudV29({ silent: true }), 900);
+      }
+      if (!window.__KAING_V29_LIFECYCLE_BOUND) {
+        window.__KAING_V29_LIFECYCLE_BOUND = true;
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "hidden") flushV29BuyerCloudSync(true);
+        });
+        window.addEventListener("pagehide", () => flushV29BuyerCloudSync(true));
+      }
+    }
+  }
+// === KAING_UI_V29_END ===
+
+
+
+
+
+
+
+
+
+
+
+
 
   init();
 })();
