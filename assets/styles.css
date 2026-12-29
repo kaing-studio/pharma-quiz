@@ -4374,6 +4374,34 @@ textarea {
   font-weight: 600;
 }
 
+.v29-chunk-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--surface-soft);
+  border: 1px solid var(--border-strong);
+}
+
+.v29-chunk-tip {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.48;
+}
+
+.v29-chunk-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.v29-chunk-btn.is-copied {
+  border-color: var(--green, #257a4b);
+  color: var(--green, #257a4b);
+  background: var(--green-soft, #e8f5ee);
+}
+
 #syncCodeInput {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.8rem;
