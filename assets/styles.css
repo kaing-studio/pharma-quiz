@@ -1,3 +1,5 @@
+/* 本文件由 错题集公共内核/build_subjects.mjs 自动编译生成（药理学错题集 · v3.0 统一内核），改公共样式请编辑 错题集公共内核/src/css/ */
+
 :root {
   /* 素纸药典亮色主题 */
   --bg: #f6f4ef;
@@ -118,9 +120,10 @@ button, input, select, textarea {
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   cursor: pointer;
   user-select: none;
+  flex-shrink: 0;
 }
 
 .brand-mark {
@@ -134,20 +137,23 @@ button, input, select, textarea {
   letter-spacing: -0.02em;
   display: grid;
   place-items: center;
+  flex-shrink: 0;
   font-family: Georgia, "Times New Roman", serif;
 }
 
 .brand-text h1 {
   margin: 0;
-  font-size: 1.02rem;
+  font-size: 1rem;
   line-height: 1.2;
   letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .brand-sub {
   display: block;
   font-size: 0.74rem;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .main-nav {
@@ -157,17 +163,19 @@ button, input, select, textarea {
   padding: 4px;
   border-radius: 10px;
   border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .nav-btn {
   border: none;
   background: transparent;
-  padding: 6px 14px;
+  padding: 6px 12px;
   border-radius: 7px;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.16s, color 0.16s;
 }
 
@@ -187,6 +195,11 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+.topbar-actions .btn {
+  white-space: nowrap;
 }
 
 .cloud-btn {
@@ -637,6 +650,10 @@ textarea {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 14px;
+}
+
+.setup-grid.is-three-col {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .setup-footer {
@@ -1217,7 +1234,7 @@ textarea {
 
 .bank-filters {
   display: grid;
-  grid-template-columns: 2.2fr 1fr 1.2fr 1fr;
+  grid-template-columns: 1.85fr 0.95fr 1.15fr 1.05fr 0.9fr;
   gap: 10px;
 }
 
@@ -1517,6 +1534,8 @@ textarea {
   .brand {
     gap: 7px;
     min-width: 0;
+    flex: 1 1 auto;
+    flex-shrink: 1;
   }
   .topbar-actions {
     gap: 5px;
@@ -1883,7 +1902,8 @@ textarea {
   .sheet-cell { height: 31px; font-size: 0.78rem; }
 }
 
-/* === KAING_UI_V2_START === */
+/* ==================== 全站统一交互增强与移动端精修（统一公共内核 · 含 v2~v3.0） ==================== */
+
 /* 全科 v2.2 质感与刷题体验统一升级 */
 
 .hero-strip {
@@ -2673,11 +2693,7 @@ textarea {
     border-top: none !important;
   }
 }
-/* === KAING_UI_V2_END === */
 
-
-
-/* === KAING_UI_V22_START === */
 /* 1. 共用病例框视觉分层（自动兼容药理/遗传等共用病例题） */
 .shared-case-box {
   margin: 0 0 14px;
@@ -3028,9 +3044,7 @@ textarea {
     display: none;
   }
 }
-/* === KAING_UI_V22_END === */
 
-/* === KAING_UI_V26_START === */
 /* =====================================================================
  * 全七科移动端与错题本 / 交卷报告深度瘦身升级（v2.6）
  * ===================================================================== */
@@ -4181,9 +4195,7 @@ textarea {
     font-size: 0.8rem;
   }
 }
-/* === KAING_UI_V26_END === */
 
-/* === KAING_UI_V27_START === */
 /* =====================================================================
  * 全七科 v2.8：顶部已隐藏直达胶囊 + 单题放回 + 刷题中一键隐藏跳过
  * ===================================================================== */
@@ -4319,9 +4331,7 @@ textarea {
     justify-content: flex-end;
   }
 }
-/* === KAING_UI_V27_END === */
 
-/* === KAING_UI_V29_START === */
 /* v2.9 微信压缩进度口令弹窗 & 付费买家免口令自动云同步面板 */
 .v29-sync-tabs {
   display: grid;
@@ -4468,4 +4478,34 @@ textarea {
 .v29-buyer-offline-btns .btn {
   justify-content: center;
 }
-/* === KAING_UI_V29_END === */
+
+/* ==================== v3.0 公共内核新增精修：交卷报告顺手隐藏 + 筛选态精准放回 ==================== */
+.review-v26-card.is-hidden-row {
+  opacity: 0.62;
+  background: var(--surface-soft);
+  border-style: dashed;
+}
+
+.review-v26-card.is-hidden-row .review-row-stem {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.rv-hide-btn.is-hidden-on {
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.bhtb-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .bhtb-acts {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
